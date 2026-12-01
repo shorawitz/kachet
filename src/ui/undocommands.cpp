@@ -96,13 +96,13 @@ void ResizeImageCommand::redo()
     m_item->setSize(m_after);
 }
 
-EditTextCommand::EditTextCommand(TextOverlayItem *item, const QString &before)
+EditTextCommand::EditTextCommand(TextOverlayItem *item, const TextOverlayItem::Content &before)
     : QUndoCommand(i18n("Edit Text"))
     , m_item(item)
     , m_before(before)
-    , m_after(item->toPlainText())
+    , m_after(item->content())
 {
-    if (m_after.trimmed().isEmpty()) {
+    if (m_after.text.trimmed().isEmpty()) {
         setText(i18n("Remove Text"));
         setShown(m_item, false);
     }
@@ -110,7 +110,7 @@ EditTextCommand::EditTextCommand(TextOverlayItem *item, const QString &before)
 
 void EditTextCommand::undo()
 {
-    m_item->setPlainText(m_before);
+    m_item->setContent(m_before);
     setShown(m_item, true);
 }
 
@@ -118,8 +118,8 @@ void EditTextCommand::redo()
 {
     if (std::exchange(m_skipRedo, false))
         return;
-    m_item->setPlainText(m_after);
-    setShown(m_item, !m_after.trimmed().isEmpty());
+    m_item->setContent(m_after);
+    setShown(m_item, !m_after.text.trimmed().isEmpty());
 }
 
 TextColorCommand::TextColorCommand(const QList<TextOverlayItem *> &items, const QColor &color)
@@ -128,19 +128,19 @@ TextColorCommand::TextColorCommand(const QList<TextOverlayItem *> &items, const 
     , m_after(color)
 {
     for (TextOverlayItem *item : items)
-        m_before.append(item->defaultTextColor());
+        m_before.append(item->content());
 }
 
 void TextColorCommand::undo()
 {
     for (qsizetype i = 0; i < m_items.size(); ++i)
-        m_items.at(i)->setDefaultTextColor(m_before.at(i));
+        m_items.at(i)->setContent(m_before.at(i));
 }
 
 void TextColorCommand::redo()
 {
-    for (TextOverlayItem *item : std::as_const(m_items))
-        item->setDefaultTextColor(m_after);
+    for (qsizetype i = 0; i < m_items.size(); ++i)
+        m_items.at(i)->setContent({m_before.at(i).text, m_after, {}});
 }
 
 TextSizeCommand::TextSizeCommand(const QList<TextOverlayItem *> &items, qreal delta)

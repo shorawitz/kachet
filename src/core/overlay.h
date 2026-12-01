@@ -6,8 +6,18 @@
 #include <QByteArray>
 #include <QColor>
 #include <QImage>
+#include <QList>
 #include <QRectF>
 #include <QString>
+
+// A stretch of a text box in its own colour; offsets count characters of Overlay::text,
+// with each '\n' counting as one.
+struct ColorSpan {
+    int start = 0;
+    int length = 0;
+    QColor color;
+    bool operator==(const ColorSpan &other) const = default;
+};
 
 // Something the user put on a page: a text box or an image (usually a signature).
 // Positions are in PDF points on the page as it is shown, origin at the top left,
@@ -31,7 +41,8 @@ struct Overlay {
     // so the saved text lands where it was shown.
     qreal ascent = 0.905;
     qreal lineHeight = 1.149;
-    QColor color = Qt::black;
+    QColor color = Qt::black; // the box's colour
+    QList<ColorSpan> spans;   // words coloured differently, in order, not overlapping
 
     // Image: stored once in the file however many times it is placed.
     QImage image;

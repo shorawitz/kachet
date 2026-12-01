@@ -9,6 +9,7 @@
 
 #include <KLocalizedString>
 
+#include <QApplication>
 #include <QBuffer>
 #include <QPainter>
 #include <QPdfWriter>
@@ -311,6 +312,48 @@ private Q_SLOTS:
         const int steps = undo()->count();
         view->setTextColor(Qt::black);
         QCOMPARE(undo()->count(), steps);
+    }
+
+    void oneWordColourUndoesWithTheEdit()
+    {
+        const QColor blue(0x1a, 0x3d, 0x9c);
+        view->armText();
+        QTest::mouseClick(view->viewport(), Qt::LeftButton, {}, at(100, 100));
+        QTest::keyClicks(view->viewport(), u"Jane Doe"_s);
+        QTest::mouseClick(view->viewport(), Qt::LeftButton, {}, at(500, 700));
+
+        // Edit again, select "Doe", let a menu take the keyboard, pick blue.
+        const QRectF box = view->overlays().constFirst().rect;
+        const QPoint centre = at(box.center().x(), box.center().y());
+        QTest::mouseDClick(view->viewport(), Qt::LeftButton, {}, centre);
+        QTest::mouseRelease(view->viewport(), Qt::LeftButton, {}, centre);
+        QTest::keyClick(view->viewport(), Qt::Key_End);
+        for (int i = 0; i < 3; ++i)
+            QTest::keyClick(view->viewport(), Qt::Key_Left, Qt::ShiftModifier);
+        QFocusEvent out(QEvent::FocusOut, Qt::PopupFocusReason);
+        QApplication::sendEvent(view.get(), &out);
+        view->setTextColor(blue);
+        QFocusEvent in(QEvent::FocusIn, Qt::PopupFocusReason);
+        QApplication::sendEvent(view.get(), &in);
+        QCOMPARE(view->overlays().at(0).spans, QList<ColorSpan>({{5, 3, blue}}));
+
+        QTest::mouseClick(view->viewport(), Qt::LeftButton, {}, at(500, 700)); // done editing
+        QCOMPARE(undo()->undoText(), u"Edit Text"_s);
+        undo()->undo();
+        QVERIFY(view->overlays().at(0).spans.isEmpty());
+        undo()->redo();
+        QCOMPARE(view->overlays().at(0).spans, QList<ColorSpan>({{5, 3, blue}}));
+
+        // Recolouring the whole box (selected, not typing) takes the words with it...
+        QTest::mouseClick(view->viewport(), Qt::LeftButton, {}, centre);
+        view->setTextColor(Qt::darkGreen);
+        QCOMPARE(view->overlays().at(0).color, QColor(Qt::darkGreen));
+        QVERIFY(view->overlays().at(0).spans.isEmpty());
+        // ...and undo brings the blue word back.
+        undo()->undo();
+        QCOMPARE(view->overlays().at(0).color, QColor(Qt::black));
+        QCOMPARE(view->overlays().at(0).spans, QList<ColorSpan>({{5, 3, blue}}));
+        view->setTextColor(Qt::black);
     }
 
     void closingClearsHistory()

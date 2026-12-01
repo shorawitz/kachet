@@ -9,6 +9,7 @@
 #include <QPainter>
 #include <QStyleOptionGraphicsItem>
 #include <QTextCursor>
+#include <QTextBlock>
 #include <QTextDocument>
 
 namespace
@@ -62,11 +63,58 @@ void TextOverlayItem::setFontSize(qreal size)
     Q_EMIT changed();
 }
 
+TextOverlayItem::Content TextOverlayItem::content() const
+{
+    Content c{toPlainText(), defaultTextColor(), {}};
+    // Fragments with their own colour; plain-text offsets match document positions,
+    // with each paragraph break counting as the '\n' toPlainText() gives it.
+    for (QTextBlock block = document()->begin(); block.isValid(); block = block.next()) {
+        for (auto it = block.begin(); !it.atEnd(); ++it) {
+            const QTextFragment fragment = it.fragment();
+            const QTextCharFormat format = fragment.charFormat();
+            if (!format.hasProperty(QTextFormat::ForegroundBrush))
+                continue;
+            const QColor color = format.foreground().color();
+            if (color == c.color)
+                continue;
+            if (!c.spans.isEmpty() && c.spans.last().color == color && c.spans.last().start + c.spans.last().length == fragment.position())
+                c.spans.last().length += fragment.length();
+            else
+                c.spans.append({fragment.position(), fragment.length(), color});
+        }
+    }
+    return c;
+}
+
+void TextOverlayItem::setContent(const Content &c)
+{
+    setPlainText(c.text);
+    setDefaultTextColor(c.color);
+    QTextCursor cursor(document());
+    for (const ColorSpan &span : c.spans) {
+        cursor.setPosition(span.start);
+        cursor.setPosition(span.start + span.length, QTextCursor::KeepAnchor);
+        QTextCharFormat format;
+        format.setForeground(span.color);
+        cursor.mergeCharFormat(format);
+    }
+}
+
+void TextOverlayItem::colorSelection(const QColor &color)
+{
+    QTextCursor cursor = textCursor();
+    QTextCharFormat format;
+    format.setForeground(color);
+    cursor.mergeCharFormat(format);
+    setTextCursor(cursor);
+}
+
 void TextOverlayItem::startEditing()
 {
-    m_textBeforeEdit = toPlainText();
+    m_beforeEdit = content();
     setTextInteractionFlags(Qt::TextEditorInteraction);
     setCursor(Qt::IBeamCursor);
+    Q_EMIT editingStarted(this);
     setFocus(Qt::MouseFocusReason);
     QTextCursor c = textCursor();
     c.movePosition(QTextCursor::End);
@@ -86,6 +134,7 @@ Overlay TextOverlayItem::toOverlay(int page) const
     o.ascent = fm.ascent() / BaseSize;
     o.lineHeight = fm.height() / BaseSize;
     o.color = defaultTextColor();
+    o.spans = content().spans;
     return o;
 }
 
@@ -94,12 +143,16 @@ void TextOverlayItem::focusOutEvent(QFocusEvent *event)
     QGraphicsTextItem::focusOutEvent(event);
     if (!isEditing())
         return;
+    // A menu, the colour dialog or another window took the keyboard for a moment:
+    // still editing, selection kept, so Text Colour can colour just the selected words.
+    if (event->reason() == Qt::PopupFocusReason || event->reason() == Qt::ActiveWindowFocusReason)
+        return;
     setTextInteractionFlags(Qt::NoTextInteraction);
     setCursor(Qt::SizeAllCursor);
     QTextCursor c = textCursor();
     c.clearSelection();
     setTextCursor(c);
-    Q_EMIT editingFinished(this, m_textBeforeEdit);
+    Q_EMIT editingFinished(this, m_beforeEdit);
 }
 
 void TextOverlayItem::mouseDoubleClickEvent(QGraphicsSceneMouseEvent *event)
