@@ -2,7 +2,7 @@
 <!-- SPDX-FileCopyrightText: 2026 David Christensen -->
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
 <!DOCTYPE gui SYSTEM "kpartgui.dtd">
-<gui name="kachet" version="1">
+<gui name="kachet" version="2">
   <MenuBar>
     <Menu name="edit">
       <Action name="remove_overlay"/>
@@ -16,6 +16,11 @@
       <Action name="add_signature"/>
       <Action name="add_image"/>
       <Separator/>
+      <Action name="add_check"/>
+      <Action name="add_cross"/>
+      <Action name="add_date"/>
+      <Action name="date_format"/>
+      <Separator/>
       <Menu name="signatures">
         <text>Si&amp;gnatures</text>
         <ActionList name="signature_list"/>
@@ -28,6 +33,8 @@
     <text>Main Toolbar</text>
     <Action name="add_text"/>
     <Action name="add_signature"/>
+    <Action name="add_check"/>
+    <Action name="add_date"/>
     <Separator/>
     <Action name="view_zoom_out"/>
     <Action name="view_zoom_in"/>

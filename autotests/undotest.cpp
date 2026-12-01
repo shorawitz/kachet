@@ -200,6 +200,55 @@ private Q_SLOTS:
         QCOMPARE(view->overlays().constFirst().fontSize, 11.0);
     }
 
+    void checkMarkLandsCentredAndUndoes()
+    {
+        view->armMark(u"✔"_s, u"Add Check Mark"_s);
+        QTest::mouseClick(view->viewport(), Qt::LeftButton, {}, at(150, 250));
+        QCOMPARE(view->overlays().size(), 1);
+        const Overlay mark = view->overlays().constFirst();
+        QCOMPARE(mark.font, Overlay::Font::ZapfDingbats);
+        QCOMPARE(mark.text, u"✔"_s);
+        QVERIFY2(QLineF(mark.rect.center(), QPointF(150, 250)).length() < 1.5, "the mark should be centred on the click");
+        QCOMPARE(undo()->undoText(), u"Add Check Mark"_s);
+        undo()->undo();
+        QCOMPARE(view->overlays().size(), 0);
+    }
+
+    void marksAreNotTypedInto()
+    {
+        view->armMark(u"✘"_s, u"Add X Mark"_s);
+        QTest::mouseClick(view->viewport(), Qt::LeftButton, {}, at(150, 250));
+        const QPoint centre = at(150, 250);
+        QTest::mouseDClick(view->viewport(), Qt::LeftButton, {}, centre);
+        QTest::mouseRelease(view->viewport(), Qt::LeftButton, {}, centre);
+        QTest::keyClicks(view->viewport(), u"abc"_s);
+        QCOMPARE(view->overlays().constFirst().text, u"✘"_s);
+    }
+
+    void dateIsPlacedReadyAndEditable()
+    {
+        view->armStamp(u"12/01/2026"_s, u"Add Date"_s);
+        QTest::mouseClick(view->viewport(), Qt::LeftButton, {}, at(300, 400));
+        QCOMPARE(view->overlays().size(), 1);
+        const Overlay date = view->overlays().constFirst();
+        QCOMPARE(date.text, u"12/01/2026"_s);
+        QCOMPARE(date.font, Overlay::Font::Helvetica);
+        QCOMPARE(undo()->undoText(), u"Add Date"_s);
+        QCOMPARE(undo()->count(), 1);
+        // Typing right after placing doesn't go into the date.
+        QTest::keyClicks(view->viewport(), u"x"_s);
+        QCOMPARE(view->overlays().constFirst().text, u"12/01/2026"_s);
+        // Double-click to change it, like any text.
+        const QPoint centre = at(date.rect.center().x(), date.rect.center().y());
+        QTest::mouseDClick(view->viewport(), Qt::LeftButton, {}, centre);
+        QTest::mouseRelease(view->viewport(), Qt::LeftButton, {}, centre);
+        QTest::keyClick(view->viewport(), Qt::Key_End);
+        QTest::keyClicks(view->viewport(), u" (signed)"_s);
+        QTest::mouseClick(view->viewport(), Qt::LeftButton, {}, at(400, 700));
+        QCOMPARE(view->overlays().constFirst().text, u"12/01/2026 (signed)"_s);
+        QCOMPARE(undo()->undoText(), u"Edit Text"_s);
+    }
+
     void closingClearsHistory()
     {
         view->armImage(signature(), "sig");

@@ -25,8 +25,8 @@ roadmap for what v1 still needs.
 - **The blank form is safe.** Save writes a copy (`form-filled.pdf`), and your original
   is left alone unless you save over it. Each save writes the original plus what you
   added, so saving twice never stacks copies.
-- **What you see is what you get.** The editor draws text with Nimbus Sans, the Helvetica
-  clone PDF readers use, so the saved text lands on the same pixels
+- **What you see is what you get.** The editor draws text with Nimbus Sans and marks with
+  D050000L, the Helvetica and ZapfDingbats clones PDF readers use, so the saved text lands on the same pixels
   (`autotests/wysiwygtest.cpp`). Rotated and cropped pages are handled.
 - **KDE first.** KXmlGui menus, toolbars and shortcuts, Breeze icons, standard dialogs.
 
@@ -59,7 +59,9 @@ cmake --install build
 1. **Insert > Signatures > New Signature from Image…** once: a scan or phone photo of
    your signature (dark ink on light paper). Add your initials the same way.
 2. Open the PDF. **Add Text** (Ctrl+T), click where the answer goes and type.
-   **Add Signature** (Ctrl+G), then click where it goes and drag its corner to size it.
+   **Add Check Mark** (Ctrl+K) and click a box to tick it. **Add Today's Date** (Ctrl+D)
+   and click the date line. **Add Signature** (Ctrl+G), then click where it goes and drag
+   its corner to size it.
 3. **Save** (Ctrl+S). The status bar shows the new size next to the original's.
 
 ## Shortcuts
@@ -68,6 +70,8 @@ cmake --install build
 |---|---|
 | Ctrl+T | Add text: click on the page, then type (Enter for a new line) |
 | Ctrl+G | Add your signature: click on the page to place it |
+| Ctrl+K / Ctrl+Shift+K | Tick / cross a box: click on it |
+| Ctrl+D | Add today's date: click where it goes (format: Insert > Date Format) |
 | Double-click text | Edit it again |
 | Delete | Remove the selected text or image |
 | Ctrl+] / Ctrl+[ | Bigger / smaller text (the selected box, or the next one) |
@@ -87,8 +91,9 @@ cmake --install build
 - [x] Warnings for digitally signed PDFs (saving breaks their signatures) and for PDFs
       with real fill-in fields
 - [x] Undo / redo for everything you add, move, resize, retype or remove
-- [ ] ✓ and ✗ marks for check boxes, and a one-click "today's date"
-      (ZapfDingbats is built in too, so still no embedded font)
+- [x] ✔ and ✘ marks for check boxes (ZapfDingbats, also built in: still no embedded font)
+- [x] Today's date in one click, in the format you pick (12/01/2026, December 1, 2026
+      or 2026-12-01, following your locale's order)
 - [ ] Keep editing a copy Kachet saved: store what was added in the file's own
       marked content (`/Kachet BMC`) so it can be lifted back off as editable boxes
 - [ ] Text colour (black / blue)

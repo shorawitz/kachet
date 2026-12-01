@@ -17,7 +17,10 @@ public:
     enum { Type = UserType + 1 };
     int type() const override { return Type; }
 
-    explicit TextOverlayItem(qreal fontSize, QGraphicsItem *parent = nullptr);
+    explicit TextOverlayItem(qreal fontSize, Overlay::Font font = Overlay::Font::Helvetica, QGraphicsItem *parent = nullptr);
+
+    // A check mark or cross: drawn in ZapfDingbats and not typed into.
+    bool isMark() const { return m_pdfFont == Overlay::Font::ZapfDingbats; }
 
     qreal fontSize() const { return m_fontSize; }
     void setFontSize(qreal size);
@@ -41,6 +44,7 @@ private:
     // shows exactly; QFont pixel sizes are whole numbers.
     static constexpr qreal BaseSize = 100.0;
     qreal m_fontSize;
+    Overlay::Font m_pdfFont;
     QString m_textBeforeEdit;
 };
 

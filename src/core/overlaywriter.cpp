@@ -172,6 +172,24 @@ QByteArray OverlayWriter::encodeWinAnsi(const QString &text, QString *unsupporte
     return out;
 }
 
+QByteArray OverlayWriter::encodeDingbats(const QString &text, QString *unsupported)
+{
+    static const QHash<char16_t, char> marks = {
+        {u'✓', '3'}, {u'✔', '4'}, {u'✕', '5'}, {u'✖', '6'}, {u'✗', '7'}, {u'✘', '8'},
+    };
+    QByteArray out;
+    for (const QChar c : text) {
+        if (const auto it = marks.constFind(c.unicode()); it != marks.constEnd()) {
+            out.append(*it);
+        } else {
+            out.append('?');
+            if (unsupported && !unsupported->contains(c))
+                unsupported->append(c);
+        }
+    }
+    return out;
+}
+
 OverlayWriter::Result OverlayWriter::write(const QByteArray &originalPdf, const QList<Overlay> &overlays)
 {
     Result result;
@@ -190,8 +208,8 @@ OverlayWriter::Result OverlayWriter::write(const QByteArray &originalPdf, const 
             byPage[o.page].append(&o);
         }
 
-        // Shared by every page: one font object, one image object per distinct image.
-        QPDFObjectHandle font;
+        // Shared by every page: one object per font used, one per distinct image.
+        QPDFObjectHandle fonts[2];
         QHash<QByteArray, QPDFObjectHandle> images;
 
         for (auto it = byPage.constBegin(); it != byPage.constEnd(); ++it) {
@@ -219,15 +237,20 @@ OverlayWriter::Result OverlayWriter::write(const QByteArray &originalPdf, const 
                 } else {
                     if (o->text.isEmpty())
                         continue;
+                    const bool dingbats = o->font == Overlay::Font::ZapfDingbats;
+                    QPDFObjectHandle &font = fonts[dingbats ? 1 : 0];
                     if (!font.isInitialized()) {
-                        font = pdf.makeIndirectObject(QPDFObjectHandle::newDictionary({
+                        std::map<std::string, QPDFObjectHandle> dict = {
                             {"/Type", QPDFObjectHandle::newName("/Font")},
                             {"/Subtype", QPDFObjectHandle::newName("/Type1")},
-                            {"/BaseFont", QPDFObjectHandle::newName("/Helvetica")},
-                            {"/Encoding", QPDFObjectHandle::newName("/WinAnsiEncoding")},
-                        }));
+                            {"/BaseFont", QPDFObjectHandle::newName(dingbats ? "/ZapfDingbats" : "/Helvetica")},
+                        };
+                        // ZapfDingbats has its own built-in encoding; giving it one would break it.
+                        if (!dingbats)
+                            dict["/Encoding"] = QPDFObjectHandle::newName("/WinAnsiEncoding");
+                        font = pdf.makeIndirectObject(QPDFObjectHandle::newDictionary(dict));
                     }
-                    std::string &name = namesOnPage["font"];
+                    std::string &name = namesOnPage[dingbats ? "dingbats" : "font"];
                     if (name.empty()) {
                         name = res.getUniqueResourceName("/KcF", suffix);
                         subDictionary(res, "/Font").replaceKey(name, font);
@@ -238,7 +261,8 @@ OverlayWriter::Result OverlayWriter::write(const QByteArray &originalPdf, const 
                     content += "0 " + num(o->rect.height() - size * o->ascent) + " Td";
                     const QStringList lines = o->text.split(QLatin1Char('\n'));
                     for (qsizetype i = 0; i < lines.size(); ++i) {
-                        const QByteArray encoded = encodeWinAnsi(lines.at(i), &result.unsupportedCharacters);
+                        const QByteArray encoded = dingbats ? encodeDingbats(lines.at(i), &result.unsupportedCharacters)
+                                                            : encodeWinAnsi(lines.at(i), &result.unsupportedCharacters);
                         content += (i == 0 ? " <" : " T* <") + encoded.toHex() + "> Tj";
                     }
                     content += " ET Q\n";
