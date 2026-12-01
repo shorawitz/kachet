@@ -132,27 +132,56 @@ int PageView::pageAt(QPointF scenePos, QPointF *pagePos) const
     return -1;
 }
 
-TextOverlayItem *PageView::addText(int page, QPointF pos, Overlay::Font font)
+TextOverlayItem *PageView::createText(int page, qreal fontSize, Overlay::Font font)
 {
-    auto *item = new TextOverlayItem(m_textSize, font, m_pages.at(page));
-    // Put the click on the first line's middle, which is where people aim.
-    item->setPos(pos - QPointF(0, m_textSize * 0.6));
-    item->setData(0, true); // new: goes on the undo stack once something is typed
+    auto *item = new TextOverlayItem(fontSize, font, m_pages.at(page));
+    item->setData(0, false);
     connect(item, &TextOverlayItem::changed, this, &PageView::modified);
     connect(item, &TextOverlayItem::editingFinished, this, &PageView::textEditingFinished);
     return item;
 }
 
-ImageOverlayItem *PageView::addImage(int page, QPointF centre)
+ImageOverlayItem *PageView::createImage(int page, const QImage &image, const QByteArray &key, qreal width)
 {
-    auto *item = new ImageOverlayItem(m_armedImage, m_armedKey, SignatureWidth, m_pages.at(page));
-    item->setPos(centre - item->boundingRect().center());
+    auto *item = new ImageOverlayItem(image, key, width, m_pages.at(page));
     connect(item, &ImageOverlayItem::changed, this, &PageView::modified);
     connect(item, &ImageOverlayItem::resized, this, [this](ImageOverlayItem *resized, const QSizeF &before) {
         m_undo->push(new ResizeImageCommand(resized, before));
     });
+    return item;
+}
+
+TextOverlayItem *PageView::addText(int page, QPointF pos, Overlay::Font font)
+{
+    TextOverlayItem *item = createText(page, m_textSize, font);
+    // Put the click on the first line's middle, which is where people aim.
+    item->setPos(pos - QPointF(0, m_textSize * 0.6));
+    item->setData(0, true); // new: goes on the undo stack once something is typed
+    return item;
+}
+
+ImageOverlayItem *PageView::addImage(int page, QPointF centre)
+{
+    ImageOverlayItem *item = createImage(page, m_armedImage, m_armedKey, SignatureWidth);
+    item->setPos(centre - item->boundingRect().center());
     m_undo->push(new AddOverlayCommand(item, i18n("Add Image"), true));
     return item;
+}
+
+void PageView::restoreOverlays(const QList<Overlay> &overlays)
+{
+    for (const Overlay &o : overlays) {
+        if (o.page < 0 || o.page >= m_pages.size())
+            continue;
+        if (o.kind == Overlay::Kind::Image) {
+            createImage(o.page, o.image, o.imageKey, o.rect.width())->setPos(o.rect.topLeft());
+        } else {
+            TextOverlayItem *item = createText(o.page, o.fontSize, o.font);
+            item->setPlainText(o.text);
+            item->setDefaultTextColor(o.color);
+            item->setPos(o.rect.topLeft());
+        }
+    }
 }
 
 void PageView::textEditingFinished(TextOverlayItem *item, const QString &before)

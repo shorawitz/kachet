@@ -13,6 +13,7 @@ ecm_add_tests(
 
 # Checks the written PDF by drawing it with Poppler, the way a viewer would.
 ecm_add_tests(
+    overlayreadertest.cpp
     overlaywritertest.cpp
     LINK_LIBRARIES kachetcore PkgConfig::POPPLER_QT6 Qt6::Test
 )

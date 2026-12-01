@@ -35,6 +35,9 @@ public:
     bool isEmpty() const { return m_pages.isEmpty(); }
 
     QList<Overlay> overlays() const;
+    // Puts back what a saved copy had on it, as editable boxes. Not an undo step: this is
+    // the document as it was opened.
+    void restoreOverlays(const QList<Overlay> &overlays);
     bool hasOverlays() const;
 
     // The next click on a page places a text box / this image there.
@@ -75,6 +78,8 @@ private:
     void layoutPages();
     void renderPages();
     int pageAt(QPointF scenePos, QPointF *pagePos) const;
+    TextOverlayItem *createText(int page, qreal fontSize, Overlay::Font font);
+    ImageOverlayItem *createImage(int page, const QImage &image, const QByteArray &key, qreal width);
     TextOverlayItem *addText(int page, QPointF pos, Overlay::Font font = Overlay::Font::Helvetica);
     ImageOverlayItem *addImage(int page, QPointF centre);
     void textEditingFinished(TextOverlayItem *item, const QString &before);

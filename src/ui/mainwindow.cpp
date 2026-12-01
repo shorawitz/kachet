@@ -3,6 +3,7 @@
 
 #include "mainwindow.h"
 #include "datestamp.h"
+#include "overlayreader.h"
 #include "overlaywriter.h"
 #include "pageview.h"
 #include "pdfinspector.h"
@@ -212,14 +213,19 @@ bool MainWindow::openFile(const QString &path)
     const QByteArray bytes = file.readAll();
     const PdfInfo info = inspectPdf(bytes);
     QString error = info.error;
-    if (!info.valid || !m_view->load(bytes, &error)) {
+    // A copy Kachet saved: take what it added back off, to edit it again.
+    const OverlayReader::Result saved = info.valid ? OverlayReader::read(bytes) : OverlayReader::Result();
+    const QByteArray pages = saved.found ? saved.cleanPdf : bytes;
+    if (!info.valid || !m_view->load(pages, &error)) {
         KMessageBox::error(this, i18n("Could not open %1: %2", QFileInfo(path).fileName(), error));
         return false;
     }
+    m_view->restoreOverlays(saved.overlays);
 
     m_path = QFileInfo(path).absoluteFilePath();
-    m_savePath.clear();
-    m_original = bytes;
+    // Saving a copy Kachet made goes back to that copy; anything else is saved as a new one.
+    m_savePath = saved.found ? m_path : QString();
+    m_original = pages;
     setModified(false);
     // After the window has its real size (it may not be shown yet).
     QTimer::singleShot(0, m_view, [this] {
@@ -229,7 +235,17 @@ bool MainWindow::openFile(const QString &path)
     m_recent->addUrl(QUrl::fromLocalFile(m_path));
     m_recent->saveEntries(KSharedConfig::openConfig()->group(u"RecentFiles"_s));
 
-    if (info.hasDigitalSignatures) {
+    if (saved.found) {
+        m_notice->setMessageType(KMessageWidget::Positive);
+        m_notice->setText(i18np("The item Kachet added to this copy can be moved and edited again.",
+                                "The %1 items Kachet added to this copy can be moved and edited again.",
+                                saved.overlays.size()));
+        m_notice->animatedShow();
+    } else if (!saved.problem.isEmpty()) {
+        m_notice->setMessageType(KMessageWidget::Warning);
+        m_notice->setText(i18n("What Kachet added to this copy earlier is now part of the page and can't be edited: %1", saved.problem));
+        m_notice->animatedShow();
+    } else if (info.hasDigitalSignatures) {
         m_notice->setMessageType(KMessageWidget::Warning);
         m_notice->setText(i18n("This PDF is digitally signed. Saving a copy with your changes will make those signatures show as invalid."));
         m_notice->animatedShow();

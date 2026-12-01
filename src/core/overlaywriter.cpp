@@ -3,17 +3,23 @@
 
 #include "overlaywriter.h"
 #include "pagegeometry.h"
+#include "qpdfbytes.h"
 
 #include <QCryptographicHash>
 #include <QHash>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QMap>
 
 #include <qpdf/QPDF.hh>
 #include <qpdf/QPDFPageDocumentHelper.hh>
 #include <qpdf/QPDFPageObjectHelper.hh>
-#include <qpdf/QPDFWriter.hh>
 
 #include <exception>
 #include <map>
+
+using namespace Qt::StringLiterals;
 
 namespace
 {
@@ -32,11 +38,6 @@ QByteArray num(qreal v)
 QByteArray matrix(const QTransform &m)
 {
     return num(m.m11()) + ' ' + num(m.m12()) + ' ' + num(m.m21()) + ' ' + num(m.m22()) + ' ' + num(m.dx()) + ' ' + num(m.dy());
-}
-
-std::string bytes(const QByteArray &b)
-{
-    return std::string(b.constData(), size_t(b.size()));
 }
 
 QByteArray imageKey(const Overlay &o)
@@ -99,10 +100,10 @@ QPDFObjectHandle makeImage(QPDF &pdf, const QImage &source)
         return d;
     };
 
-    QPDFObjectHandle image = pdf.newStream(bytes(color));
+    QPDFObjectHandle image = pdf.newStream(qpdfString(color));
     QPDFObjectHandle dict = dictFor(image, gray ? "/DeviceGray" : "/DeviceRGB");
     if (transparent) {
-        QPDFObjectHandle mask = pdf.newStream(bytes(alpha));
+        QPDFObjectHandle mask = pdf.newStream(qpdfString(alpha));
         dictFor(mask, "/DeviceGray");
         dict.replaceKey("/SMask", mask);
     }
@@ -198,8 +199,12 @@ OverlayWriter::Result OverlayWriter::write(const QByteArray &originalPdf, const 
         pdf.setSuppressWarnings(true);
         pdf.processMemoryFile("original", originalPdf.constData(), size_t(originalPdf.size()));
         std::vector<QPDFPageObjectHelper> pages = QPDFPageDocumentHelper(pdf).getAllPages();
+        // A record left from an earlier save that couldn't be lifted off is stale now.
+        pdf.getRoot().removeKey(KachetRecordKey);
 
-        QHash<int, QList<const Overlay *>> byPage;
+        // Pages in order, overlays in the order given: the saved file and its record come
+        // out the same every time, and boxes keep their stacking order when reopened.
+        QMap<int, QList<const Overlay *>> byPage;
         for (const Overlay &o : overlays) {
             if (o.page < 0 || o.page >= int(pages.size())) {
                 result.error = QStringLiteral("An overlay is on page %1, but the document has %2 pages.").arg(o.page + 1).arg(pages.size());
@@ -212,6 +217,13 @@ OverlayWriter::Result OverlayWriter::write(const QByteArray &originalPdf, const 
         QPDFObjectHandle fonts[2];
         QHash<QByteArray, QPDFObjectHandle> images;
 
+        // The record that lets Kachet lift all this back off when the file is opened again:
+        // per page, the streams and resource names added; one entry per overlay.
+        QPDFObjectHandle recordPages = QPDFObjectHandle::newArray();
+        QPDFObjectHandle recordImages = QPDFObjectHandle::newArray();
+        QHash<QByteArray, int> imageIndex;
+        QJsonArray recordOverlays;
+
         for (auto it = byPage.constBegin(); it != byPage.constEnd(); ++it) {
             QPDFPageObjectHelper &page = pages[size_t(it.key())];
             const PageGeometry geometry = geometryOf(page);
@@ -220,7 +232,12 @@ OverlayWriter::Result OverlayWriter::write(const QByteArray &originalPdf, const 
             std::map<QByteArray, std::string> namesOnPage; // image key or "font" -> resource name
 
             QByteArray content = "/Kachet BMC\n";
+            const int pageEntry = recordPages.getArrayNItems();
             for (const Overlay *o : it.value()) {
+                QJsonObject entry{
+                    {u"pageEntry"_s, pageEntry},
+                    {u"rect"_s, QJsonArray{o->rect.x(), o->rect.y(), o->rect.width(), o->rect.height()}},
+                };
                 const QByteArray m = matrix(geometry.overlayMatrix(o->rect));
                 if (o->kind == Overlay::Kind::Image) {
                     if (o->image.isNull())
@@ -234,6 +251,13 @@ OverlayWriter::Result OverlayWriter::write(const QByteArray &originalPdf, const 
                         subDictionary(res, "/XObject").replaceKey(name, images.value(key));
                     }
                     content += "q " + m + " cm " + num(o->rect.width()) + " 0 0 " + num(o->rect.height()) + " 0 0 cm " + QByteArray::fromStdString(name) + " Do Q\n";
+                    if (!imageIndex.contains(key)) {
+                        imageIndex.insert(key, recordImages.getArrayNItems());
+                        recordImages.appendItem(images.value(key));
+                    }
+                    entry.insert(u"kind"_s, u"image"_s);
+                    entry.insert(u"image"_s, imageIndex.value(key));
+                    entry.insert(u"imageKey"_s, QString::fromLatin1(key.toHex()));
                 } else {
                     if (o->text.isEmpty())
                         continue;
@@ -266,24 +290,51 @@ OverlayWriter::Result OverlayWriter::write(const QByteArray &originalPdf, const 
                         content += (i == 0 ? " <" : " T* <") + encoded.toHex() + "> Tj";
                     }
                     content += " ET Q\n";
+                    entry.insert(u"kind"_s, u"text"_s);
+                    entry.insert(u"text"_s, o->text);
+                    entry.insert(u"font"_s, dingbats ? u"ZapfDingbats"_s : u"Helvetica"_s);
+                    entry.insert(u"fontSize"_s, o->fontSize);
+                    entry.insert(u"ascent"_s, o->ascent);
+                    entry.insert(u"lineHeight"_s, o->lineHeight);
+                    entry.insert(u"color"_s, o->color.name());
                 }
+                recordOverlays.append(entry);
             }
             content += "EMC\n";
 
             // Wrap the existing page in q ... Q so whatever state it leaves behind
             // can't move or recolor what we add after it.
-            page.addPageContents(pdf.newStream("q\n"), true);
-            page.addPageContents(pdf.newStream("Q\n"), false);
-            page.addPageContents(pdf.newStream(bytes(content)), false);
+            const QPDFObjectHandle before = pdf.newStream("q\n");
+            const QPDFObjectHandle after = pdf.newStream("Q\n");
+            const QPDFObjectHandle added = pdf.newStream(qpdfString(content));
+            page.addPageContents(before, true);
+            page.addPageContents(after, false);
+            page.addPageContents(added, false);
+
+            QPDFObjectHandle xobjectNames = QPDFObjectHandle::newArray();
+            QPDFObjectHandle fontNames = QPDFObjectHandle::newArray();
+            for (const auto &[key, name] : namesOnPage)
+                ((key == "font" || key == "dingbats") ? fontNames : xobjectNames).appendItem(QPDFObjectHandle::newName(name));
+            recordPages.appendItem(QPDFObjectHandle::newDictionary({
+                {"/Page", page.getObjectHandle()},
+                {"/Contents", QPDFObjectHandle::newArray({before, after, added})},
+                {"/XObject", xobjectNames},
+                {"/Font", fontNames},
+            }));
         }
 
-        QPDFWriter writer(pdf);
-        writer.setOutputMemory();
-        writer.setObjectStreamMode(qpdf_o_generate);
-        writer.setCompressStreams(true);
-        writer.write();
-        const std::shared_ptr<Buffer> buffer = writer.getBufferSharedPointer();
-        result.pdf = QByteArray(reinterpret_cast<const char *>(buffer->getBuffer()), qsizetype(buffer->getSize()));
+        if (!recordOverlays.isEmpty()) {
+            const QByteArray json = QJsonDocument(QJsonObject{{u"overlays"_s, recordOverlays}}).toJson(QJsonDocument::Compact);
+            pdf.getRoot().replaceKey(KachetRecordKey,
+                                     pdf.makeIndirectObject(QPDFObjectHandle::newDictionary({
+                                         {"/Version", QPDFObjectHandle::newInteger(1)},
+                                         {"/Pages", recordPages},
+                                         {"/Images", recordImages},
+                                         {"/Data", pdf.newStream(qpdfString(json))},
+                                     })));
+        }
+
+        result.pdf = qpdfBytes(pdf);
         result.ok = true;
     } catch (const std::exception &e) {
         result.error = QString::fromUtf8(e.what());
