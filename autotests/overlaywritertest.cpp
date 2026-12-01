@@ -181,6 +181,35 @@ private Q_SLOTS:
         QVERIFY2(blue > 200, qPrintable(u"%1 blue pixels"_s.arg(blue)));
     }
 
+    void colouredWordsAreDrawnInTheirColour()
+    {
+        Overlay text;
+        text.text = u"MMMM MMMM"_s;
+        text.fontSize = 30;
+        text.color = Qt::black;
+        text.spans = {{0, 4, QColor(0x1a, 0x3d, 0x9c)}};
+        text.rect = QRectF(100, 100, 400, 40);
+        const OverlayWriter::Result r = OverlayWriter::write(makeForm(), {text});
+        QVERIFY2(r.ok, qPrintable(r.error));
+        const QImage shown = render(r.pdf);
+        auto count = [&](int x0, int x1, bool wantBlue) {
+            int n = 0;
+            for (int y = 100; y < 140; ++y)
+                for (int x = x0; x < x1; ++x) {
+                    const QColor c = shown.pixelColor(x, y);
+                    const bool isBlue = c.blue() > 120 && c.red() < 60 && c.green() < 90;
+                    const bool isBlack = c.red() < 40 && c.green() < 40 && c.blue() < 40;
+                    n += wantBlue ? isBlue : isBlack;
+                }
+            return n;
+        };
+        // "MMMM " is about 125 pt wide at 30 pt.
+        QVERIFY(count(100, 200, true) > 200);
+        QCOMPARE(count(100, 200, false), 0);
+        QVERIFY(count(240, 340, false) > 200);
+        QCOMPARE(count(240, 340, true), 0);
+    }
+
     void winAnsiCoversCommonPunctuation()
     {
         QString unsupported;

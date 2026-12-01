@@ -6,7 +6,10 @@
 #include "overlay.h"
 
 #include <QGraphicsView>
+#include "overlayitems.h"
+
 #include <QHash>
+#include <QPointer>
 #include <QList>
 #include <QTimer>
 
@@ -73,6 +76,7 @@ Q_SIGNALS:
 protected:
     void mousePressEvent(QMouseEvent *event) override;
     void mouseReleaseEvent(QMouseEvent *event) override;
+    void focusInEvent(QFocusEvent *event) override;
     void keyPressEvent(QKeyEvent *event) override;
     void wheelEvent(QWheelEvent *event) override;
 
@@ -86,7 +90,7 @@ private:
     ImageOverlayItem *createImage(int page, const QImage &image, const QByteArray &key, qreal width);
     TextOverlayItem *addText(int page, QPointF pos, Overlay::Font font = Overlay::Font::Helvetica);
     ImageOverlayItem *addImage(int page, QPointF centre);
-    void textEditingFinished(TextOverlayItem *item, const QString &before);
+    void textEditingFinished(TextOverlayItem *item, const TextOverlayItem::Content &before);
     QList<QGraphicsItem *> selectedOverlays() const;
 
     std::unique_ptr<Poppler::Document> m_document;
@@ -94,6 +98,7 @@ private:
     qreal m_zoom = 1.0;
     qreal m_textSize = 11.0;
     QColor m_textColor = Qt::black;
+    QPointer<TextOverlayItem> m_editing; // the box being typed in, if any
     Tool m_tool = Tool::Select;
     QImage m_armedImage;
     QByteArray m_armedKey;

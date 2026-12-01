@@ -69,6 +69,7 @@ QList<Overlay> sample()
     name.rect = QRectF(150, 60, 200, 28);
     name.fontSize = 10.5;
     name.color = QColor(0x1d, 0x4e, 0x89);
+    name.spans = {{5, 2, QColor(Qt::red)}, {16, 6, QColor(Qt::darkGreen)}};
     Overlay tick;
     tick.page = 0;
     tick.text = u"✔"_s;
@@ -138,6 +139,7 @@ private Q_SLOTS:
         QCOMPARE(name.rect, QRectF(150, 60, 200, 28));
         QCOMPARE(name.fontSize, 10.5);
         QCOMPARE(name.color, QColor(0x1d, 0x4e, 0x89));
+        QCOMPARE(name.spans, QList<ColorSpan>({{5, 2, QColor(Qt::red)}, {16, 6, QColor(Qt::darkGreen)}}));
         QCOMPARE(r.overlays.at(1).font, Overlay::Font::ZapfDingbats);
         QCOMPARE(r.overlays.at(1).text, u"✔"_s);
 
@@ -216,6 +218,12 @@ private Q_SLOTS:
                 QCOMPARE(got.fontSize, want.fontSize);
                 QVERIFY(near(got.lineHeight, want.lineHeight));
                 QCOMPARE(got.color.name(), want.color.name());
+                QCOMPARE(got.spans.size(), want.spans.size());
+                for (qsizetype k = 0; k < want.spans.size(); ++k) {
+                    QCOMPARE(got.spans.at(k).start, want.spans.at(k).start);
+                    QCOMPARE(got.spans.at(k).length, want.spans.at(k).length);
+                    QCOMPARE(got.spans.at(k).color.name(), want.spans.at(k).color.name());
+                }
             }
         }
         QCOMPARE(countImages(r.cleanPdf), 0);

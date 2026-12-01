@@ -22,6 +22,19 @@ public:
     // A check mark or cross: drawn in ZapfDingbats and not typed into.
     bool isMark() const { return m_pdfFont == Overlay::Font::ZapfDingbats; }
 
+    // Everything that undo has to put back after typing or recolouring.
+    struct Content {
+        QString text;
+        QColor color;
+        QList<ColorSpan> spans;
+        bool operator==(const Content &other) const = default;
+    };
+    Content content() const;
+    void setContent(const Content &content);
+
+    // While typing: colour the selected words, or what is typed next if nothing is selected.
+    void colorSelection(const QColor &color);
+
     qreal fontSize() const { return m_fontSize; }
     void setFontSize(qreal size);
     void startEditing();
@@ -30,9 +43,10 @@ public:
 
 Q_SIGNALS:
     void changed();
-    // Editing ended; `before` is the text it had when editing started. The view records
+    // Editing ended; `before` is what it had when editing started. The view records
     // the change for undo (or removes a new box that was left empty).
-    void editingFinished(TextOverlayItem *item, const QString &before);
+    void editingStarted(TextOverlayItem *item);
+    void editingFinished(TextOverlayItem *item, const TextOverlayItem::Content &before);
 
 protected:
     void focusOutEvent(QFocusEvent *event) override;
@@ -45,7 +59,7 @@ private:
     static constexpr qreal BaseSize = 100.0;
     qreal m_fontSize;
     Overlay::Font m_pdfFont;
-    QString m_textBeforeEdit;
+    Content m_beforeEdit;
 };
 
 class ImageOverlayItem : public QGraphicsObject

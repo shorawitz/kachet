@@ -301,13 +301,40 @@ OverlayWriter::Result OverlayWriter::write(const QByteArray &originalPdf, const 
                     }
                     const qreal size = o->fontSize;
                     content += "q " + m + " cm BT " + QByteArray::fromStdString(name) + ' ' + num(size) + " Tf " + num(size * o->lineHeight) + " TL ";
-                    content += num(o->color.redF()) + ' ' + num(o->color.greenF()) + ' ' + num(o->color.blueF()) + " rg ";
+                    auto rg = [](const QColor &c) { return num(c.redF()) + ' ' + num(c.greenF()) + ' ' + num(c.blueF()) + " rg"; };
+                    auto colorAt = [o](int index) {
+                        for (const ColorSpan &span : o->spans)
+                            if (index >= span.start && index < span.start + span.length)
+                                return span.color;
+                        return o->color;
+                    };
+                    content += rg(o->color) + ' ';
                     content += "0 " + num(o->rect.height() - size * o->ascent) + " Td";
+                    // Each line in runs of one colour; the colour only changes between runs.
+                    QColor current = o->color;
+                    int offset = 0;
                     const QStringList lines = o->text.split(QLatin1Char('\n'));
                     for (qsizetype i = 0; i < lines.size(); ++i) {
-                        const QByteArray encoded = dingbats ? encodeDingbats(lines.at(i), &result.unsupportedCharacters)
-                                                            : encodeWinAnsi(lines.at(i), &result.unsupportedCharacters);
-                        content += (i == 0 ? " <" : " T* <") + encoded.toHex() + "> Tj";
+                        const QString &line = lines.at(i);
+                        if (i > 0)
+                            content += " T*";
+                        if (line.isEmpty())
+                            content += " <> Tj";
+                        for (qsizetype pos = 0; pos < line.size();) {
+                            const QColor color = colorAt(offset + int(pos));
+                            qsizetype end = pos + 1;
+                            while (end < line.size() && colorAt(offset + int(end)) == color)
+                                ++end;
+                            if (color != current) {
+                                content += ' ' + rg(color);
+                                current = color;
+                            }
+                            const QString run = line.mid(pos, end - pos);
+                            const QByteArray encoded = dingbats ? encodeDingbats(run, &result.unsupportedCharacters) : encodeWinAnsi(run, &result.unsupportedCharacters);
+                            content += " <" + encoded.toHex() + "> Tj";
+                            pos = end;
+                        }
+                        offset += int(line.size()) + 1;
                     }
                     content += " ET Q\n";
                     entry.insert(u"kind"_s, u"text"_s);
@@ -317,6 +344,12 @@ OverlayWriter::Result OverlayWriter::write(const QByteArray &originalPdf, const 
                     entry.insert(u"ascent"_s, o->ascent);
                     entry.insert(u"lineHeight"_s, o->lineHeight);
                     entry.insert(u"color"_s, o->color.name());
+                    if (!o->spans.isEmpty()) {
+                        QJsonArray spans;
+                        for (const ColorSpan &span : o->spans)
+                            spans.append(QJsonArray{span.start, span.length, span.color.name()});
+                        entry.insert(u"spans"_s, spans);
+                    }
                 }
                 recordOverlays.append(entry);
             }
