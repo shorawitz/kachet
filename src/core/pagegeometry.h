@@ -20,6 +20,7 @@ struct PageGeometry {
 
     QSizeF shownSize() const;
     QPointF toUser(QPointF shown) const;
+    QPointF fromUser(QPointF user) const;
 
     // The matrix (for a PDF `cm`) that draws upright content into `shownRect`: local
     // coordinates have their origin at the box's bottom left, x to the right, y up, in points.

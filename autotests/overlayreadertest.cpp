@@ -171,6 +171,83 @@ private Q_SLOTS:
         QCOMPARE(pages, QList<int>({0, 0, 0, 1})); // grouped by page, in page order
     }
 
+    void olderCopyWithoutRecord_data()
+    {
+        QTest::addColumn<int>("rotate");
+        QTest::newRow("upright") << 0;
+        QTest::newRow("rotated 90") << 90;
+        QTest::newRow("rotated 270") << 270;
+    }
+
+    void olderCopyWithoutRecord()
+    {
+        // Kachet 0.1 wrote the same page streams but no record: drop the record from a
+        // fresh save to get exactly that file.
+        QFETCH(int, rotate);
+        const QByteArray form = makeForm(2, rotate);
+        const QList<Overlay> overlays = sample();
+        const QByteArray withRecord = OverlayWriter::write(form, overlays).pdf;
+        QPDF pdf;
+        pdf.processMemoryFile("saved", withRecord.constData(), size_t(withRecord.size()));
+        pdf.getRoot().removeKey("/KachetOverlays");
+        QPDFWriter w(pdf);
+        w.setOutputMemory();
+        w.write();
+        auto buf = w.getBufferSharedPointer();
+        const QByteArray older(reinterpret_cast<const char *>(buf->getBuffer()), qsizetype(buf->getSize()));
+
+        const OverlayReader::Result r = OverlayReader::read(older);
+        QVERIFY2(r.found, qPrintable(r.problem));
+        QCOMPARE(r.overlays.size(), overlays.size());
+        for (qsizetype i = 0; i < overlays.size(); ++i) {
+            const Overlay &want = overlays.at(i);
+            const Overlay &got = r.overlays.at(i);
+            QCOMPARE(got.kind, want.kind);
+            QCOMPARE(got.page, want.page);
+            auto near = [](qreal a, qreal b) { return qAbs(a - b) < 0.01; };
+            QVERIFY2(near(got.rect.left(), want.rect.left()) && near(got.rect.top() + got.fontSize * got.ascent, want.rect.top() + want.fontSize * want.ascent),
+                     qPrintable(u"item %1 moved"_s.arg(i)));
+            if (want.kind == Overlay::Kind::Image) {
+                QVERIFY(near(got.rect.width(), want.rect.width()) && near(got.rect.height(), want.rect.height()));
+                QCOMPARE(got.image.convertToFormat(QImage::Format_ARGB32), want.image.convertToFormat(QImage::Format_ARGB32));
+            } else {
+                QCOMPARE(got.text, want.text);
+                QCOMPARE(got.font, want.font);
+                QCOMPARE(got.fontSize, want.fontSize);
+                QVERIFY(near(got.lineHeight, want.lineHeight));
+                QCOMPARE(got.color.name(), want.color.name());
+            }
+        }
+        QCOMPARE(countImages(r.cleanPdf), 0);
+        for (int page = 0; page < 2; ++page)
+            QVERIFY2(render(r.cleanPdf, page) == render(form, page), "the lifted page should look like the blank form");
+
+        // Saving it again gives a copy with a record, like any new save.
+        const QByteArray resaved = OverlayWriter::write(r.cleanPdf, r.overlays).pdf;
+        QVERIFY(resaved.contains("KachetOverlays") || OverlayReader::read(resaved).found);
+    }
+
+    void olderCopyEditedElsewhereIsLeftAlone()
+    {
+        const QByteArray withRecord = OverlayWriter::write(makeForm(), sample()).pdf;
+        QPDF pdf;
+        pdf.processMemoryFile("saved", withRecord.constData(), size_t(withRecord.size()));
+        pdf.getRoot().removeKey("/KachetOverlays");
+        // Another program appends its own stream after Kachet's on page 2.
+        QPDFPageObjectHelper page = QPDFPageDocumentHelper(pdf).getAllPages().at(1);
+        page.addPageContents(pdf.newStream("0 0 m 10 10 l S\n"), false);
+        QPDFWriter w(pdf);
+        w.setOutputMemory();
+        w.write();
+        auto buf = w.getBufferSharedPointer();
+        const OverlayReader::Result r = OverlayReader::read(QByteArray(reinterpret_cast<const char *>(buf->getBuffer()), qsizetype(buf->getSize())));
+        // Page 2's Kachet stream is no longer last, so it can't be safely taken off, and
+        // nothing is lifted from page 1 either: the file opens exactly as it is.
+        QVERIFY(!r.found);
+        QVERIFY(r.overlays.isEmpty());
+        QVERIFY2(r.problem.contains(u"Page 2"_s), qPrintable(r.problem));
+    }
+
     void savingAgainDoesNotGrow()
     {
         const QByteArray form = makeForm();

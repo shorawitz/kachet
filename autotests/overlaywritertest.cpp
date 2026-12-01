@@ -216,6 +216,13 @@ private Q_SLOTS:
         QVERIFY(ink);
     }
 
+    void decodingUndoesEncoding()
+    {
+        const QString text = u"Jane Q. Example — “quoted” café €12 ‘x’ 2026-12-01"_s;
+        QCOMPARE(OverlayWriter::decodeWinAnsi(OverlayWriter::encodeWinAnsi(text)), text);
+        QCOMPARE(OverlayWriter::decodeDingbats(OverlayWriter::encodeDingbats(u"✔✘✓✗"_s)), u"✔✘✓✗"_s);
+    }
+
     void badPageIsAnError()
     {
         Overlay o;

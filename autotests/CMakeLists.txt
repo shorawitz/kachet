@@ -33,5 +33,5 @@ ecm_add_tests(
 ecm_add_test(mainwindowtest.cpp
     ${CMAKE_SOURCE_DIR}/src/kachet.qrc
     TEST_NAME mainwindowtest
-    LINK_LIBRARIES kachetui Qt6::Test
+    LINK_LIBRARIES kachetui PkgConfig::QPDF Qt6::Test
 )

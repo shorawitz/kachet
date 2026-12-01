@@ -44,6 +44,15 @@ private Q_SLOTS:
         QCOMPARE(g.toUser({0, 0}), topLeftInUser);
     }
 
+    void fromUserUndoesToUser()
+    {
+        for (int rotate : {0, 90, 180, 270}) {
+            const auto g = PageGeometry::fromBox(10, 20, 622, 812, rotate);
+            for (const QPointF shown : {QPointF(0, 0), QPointF(50, 60), QPointF(300, 400)})
+                QCOMPARE(g.fromUser(g.toUser(shown)), shown);
+        }
+    }
+
     void matrixDrawsUpright()
     {
         for (int rotate : {0, 90, 180, 270}) {
