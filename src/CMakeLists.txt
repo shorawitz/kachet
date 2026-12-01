@@ -22,6 +22,7 @@ add_library(kachetui STATIC
     ui/mainwindow.cpp ui/mainwindow.h
     ui/pageview.cpp ui/pageview.h
     ui/signaturepad.cpp ui/signaturepad.h
+    ui/thumbnailpanel.cpp ui/thumbnailpanel.h
     ui/overlayitems.cpp ui/overlayitems.h
     ui/undocommands.cpp ui/undocommands.h
 )

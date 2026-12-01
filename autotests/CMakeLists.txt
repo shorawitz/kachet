@@ -26,6 +26,7 @@ ecm_add_tests(
 
 ecm_add_tests(
     signaturepadtest.cpp
+    thumbnailtest.cpp
     undotest.cpp
     LINK_LIBRARIES kachetui Qt6::Test
 )

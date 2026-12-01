@@ -8,6 +8,7 @@
 #include "pageview.h"
 #include "pdfinspector.h"
 #include "signaturepad.h"
+#include "thumbnailpanel.h"
 
 #include <KActionCollection>
 #include <KActionMenu>
@@ -24,6 +25,7 @@
 #include <QActionGroup>
 #include <QColorDialog>
 #include <QCryptographicHash>
+#include <QDockWidget>
 #include <QPainter>
 #include <QFile>
 #include <QFileDialog>
@@ -93,6 +95,18 @@ MainWindow::MainWindow(QWidget *parent)
     m_view = new PageView(central);
     layout->addWidget(m_view);
     setCentralWidget(central);
+
+    // The Pages panel, on the left like a file manager's places; F9 shows and hides it.
+    auto *pages = new QDockWidget(i18n("Pages"), this);
+    pages->setObjectName(u"pagesPanel"_s);
+    pages->setWidget(new ThumbnailPanel(m_view, pages));
+    pages->setFeatures(QDockWidget::DockWidgetClosable | QDockWidget::DockWidgetMovable);
+    addDockWidget(Qt::LeftDockWidgetArea, pages);
+    QAction *showPages = pages->toggleViewAction();
+    showPages->setText(i18n("Show &Pages Panel"));
+    showPages->setIcon(QIcon::fromTheme(u"view-preview"_s));
+    actionCollection()->addAction(u"show_pages"_s, showPages);
+    actionCollection()->setDefaultShortcut(showPages, QKeySequence(Qt::Key_F9));
 
     m_zoomLabel = new QLabel(this);
     statusBar()->addPermanentWidget(m_zoomLabel);

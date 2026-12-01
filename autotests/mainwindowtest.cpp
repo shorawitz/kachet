@@ -13,6 +13,7 @@
 #include <KSharedConfig>
 
 #include <QApplication>
+#include <QDockWidget>
 #include <QFile>
 #include <QMenu>
 #include <QFileInfo>
@@ -248,6 +249,23 @@ private Q_SLOTS:
         QVERIFY2(qAbs(shown.at(0).rect.top() + 11 * shown.at(0).ascent - savedBaseline) < 0.01, "baseline moved");
         QCOMPARE(shown.at(0).rect.left(), 150.0);
         QVERIFY(!window.isWindowModified());
+    }
+
+    void f9ShowsAndHidesThePagesPanel()
+    {
+        MainWindow window;
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        QAction *toggle = window.actionCollection()->action(u"show_pages"_s);
+        QVERIFY(toggle);
+        QCOMPARE(toggle->shortcut(), QKeySequence(Qt::Key_F9));
+        auto *dock = window.findChild<QDockWidget *>(u"pagesPanel"_s);
+        QVERIFY(dock);
+        const bool shown = dock->isVisible();
+        toggle->trigger();
+        QCOMPARE(dock->isVisible(), !shown);
+        toggle->trigger();
+        QCOMPARE(dock->isVisible(), shown);
     }
 };
 
