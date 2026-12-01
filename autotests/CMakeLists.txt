@@ -40,5 +40,6 @@ ecm_add_test(mainwindowtest.cpp
 
 ecm_add_tests(
     settingstest.cpp
+    printtest.cpp
     LINK_LIBRARIES kachetui Qt6::Test
 )

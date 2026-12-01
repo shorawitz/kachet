@@ -31,6 +31,8 @@ public:
 
 protected:
     bool queryClose() override;
+    void dragEnterEvent(QDragEnterEvent *event) override;
+    void dropEvent(QDropEvent *event) override;
 
 private:
     void setupActions();
@@ -38,6 +40,11 @@ private:
     bool save();
     bool saveAs();
     bool writeTo(const QString &path);
+    // The file as Save would write it: the pages plus everything added. Empty on failure,
+    // after telling the user why.
+    QByteArray filledPdf();
+    void print();
+    void printPreview();
     void closeDocument();
     bool confirmDiscard();
     void setModified(bool modified);

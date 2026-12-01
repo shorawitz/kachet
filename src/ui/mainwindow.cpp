@@ -9,6 +9,7 @@
 #include "pageview.h"
 #include "pdfinspector.h"
 #include "settingsdialog.h"
+#include "printing.h"
 #include "signaturepad.h"
 #include "thumbnailpanel.h"
 
@@ -28,7 +29,12 @@
 #include <QColorDialog>
 #include <QCryptographicHash>
 #include <QDockWidget>
+#include <QDragEnterEvent>
+#include <QMimeData>
 #include <QPainter>
+#include <QPrintDialog>
+#include <QPrintPreviewDialog>
+#include <QPrinter>
 #include <QFile>
 #include <QFileDialog>
 #include <QFileInfo>
@@ -116,6 +122,11 @@ MainWindow::MainWindow(QWidget *parent)
         setModified(true);
         updateActions();
     });
+    connect(m_view, &PageView::pdfDropped, this, [this](const QString &path) {
+        openFile(path);
+    });
+    // A PDF dropped on the toolbar, the Pages panel or the empty window opens too.
+    setAcceptDrops(true);
     connect(m_view, &PageView::zoomChanged, this, [this](qreal zoom) {
         m_zoomLabel->setText(i18nc("@info:status zoom level", "%1%", qRound(zoom * 100)));
     });
@@ -137,6 +148,8 @@ void MainWindow::setupActions()
     m_recent->loadEntries(KSharedConfig::openConfig()->group(u"RecentFiles"_s));
     KStandardAction::save(this, &MainWindow::save, ac);
     KStandardAction::saveAs(this, &MainWindow::saveAs, ac);
+    KStandardAction::print(this, &MainWindow::print, ac);
+    KStandardAction::printPreview(this, &MainWindow::printPreview, ac);
     KStandardAction::close(this, &MainWindow::closeDocument, ac);
     KStandardAction::quit(this, &QWidget::close, ac);
     QUndoStack *undo = m_view->undoStack();
@@ -336,6 +349,28 @@ bool MainWindow::openFile(const QString &path)
     return true;
 }
 
+void MainWindow::dragEnterEvent(QDragEnterEvent *event)
+{
+    for (const QUrl &url : event->mimeData()->urls()) {
+        if (url.isLocalFile() && url.toLocalFile().endsWith(u".pdf"_s, Qt::CaseInsensitive)) {
+            event->acceptProposedAction();
+            return;
+        }
+    }
+    event->ignore();
+}
+
+void MainWindow::dropEvent(QDropEvent *event)
+{
+    for (const QUrl &url : event->mimeData()->urls()) {
+        if (url.isLocalFile() && url.toLocalFile().endsWith(u".pdf"_s, Qt::CaseInsensitive)) {
+            event->acceptProposedAction();
+            openFile(url.toLocalFile());
+            return;
+        }
+    }
+}
+
 void MainWindow::open()
 {
     const QString path = QFileDialog::getOpenFileName(this, i18n("Open PDF"), QFileInfo(m_path).absolutePath(), i18n("PDF documents (*.pdf)"));
@@ -405,6 +440,56 @@ bool MainWindow::writeTo(const QString &path)
     return true;
 }
 
+QByteArray MainWindow::filledPdf()
+{
+    if (m_original.isEmpty())
+        return {};
+    const OverlayWriter::Result result = OverlayWriter::write(m_original, m_view->overlays());
+    if (!result.ok) {
+        KMessageBox::error(this, i18n("Could not prepare the document: %1", result.error));
+        return {};
+    }
+    return result.pdf;
+}
+
+void MainWindow::print()
+{
+    const QByteArray pdf = filledPdf();
+    if (pdf.isEmpty())
+        return;
+    QPrinter printer(QPrinter::HighResolution);
+    printer.setDocName(QFileInfo(m_savePath.isEmpty() ? m_path : m_savePath).completeBaseName());
+    QPrintDialog dialog(&printer, this);
+    dialog.setMinMax(1, m_view->pageCount());
+    dialog.setOption(QAbstractPrintDialog::PrintCurrentPage);
+    if (dialog.exec() != QDialog::Accepted)
+        return;
+    int from = 0, to = 0;
+    if (printer.printRange() == QPrinter::PageRange) {
+        from = printer.fromPage();
+        to = printer.toPage();
+    } else if (printer.printRange() == QPrinter::CurrentPage) {
+        from = to = m_view->currentPage() + 1;
+    }
+    const int printed = printPdf(&printer, pdf, from, to);
+    statusBar()->showMessage(i18np("Sent 1 page to the printer.", "Sent %1 pages to the printer.", printed), 6000);
+}
+
+void MainWindow::printPreview()
+{
+    const QByteArray pdf = filledPdf();
+    if (pdf.isEmpty())
+        return;
+    QPrinter printer(QPrinter::HighResolution);
+    QPrintPreviewDialog preview(&printer, this);
+    // The preview draws on screen: 150 dpi is plenty and keeps it quick.
+    connect(&preview, &QPrintPreviewDialog::paintRequested, this, [&pdf](QPrinter *p) {
+        printPdf(p, pdf, 0, 0, 150);
+    });
+    preview.resize(900, 800);
+    preview.exec();
+}
+
 void MainWindow::closeDocument()
 {
     if (!confirmDiscard())
@@ -457,7 +542,7 @@ void MainWindow::updateTitle()
 void MainWindow::updateActions()
 {
     const bool open = !m_original.isEmpty();
-    for (const char *name : {"file_save", "file_save_as", "file_close", "add_text", "add_signature", "add_image", "add_check", "add_cross", "add_date", "remove_overlay", "text_color",
+    for (const char *name : {"file_save", "file_save_as", "file_close", "file_print", "file_print_preview", "add_text", "add_signature", "add_image", "add_check", "add_cross", "add_date", "remove_overlay", "text_color",
                              "text_bigger", "text_smaller", "view_zoom_in", "view_zoom_out", "view_fit_to_width"}) {
         if (QAction *a = actionCollection()->action(QLatin1String(name)))
             a->setEnabled(open);

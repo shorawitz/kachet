@@ -11,6 +11,11 @@
 
 #include <QApplication>
 #include <QBuffer>
+#include <QFile>
+#include <QMimeData>
+#include <QSignalSpy>
+#include <QTemporaryDir>
+#include <QUrl>
 #include <QPainter>
 #include <QPdfWriter>
 #include <QTest>
@@ -354,6 +359,81 @@ private Q_SLOTS:
         QCOMPARE(view->overlays().at(0).color, QColor(Qt::black));
         QCOMPARE(view->overlays().at(0).spans, QList<ColorSpan>({{5, 3, blue}}));
         view->setTextColor(Qt::black);
+    }
+
+    void droppedImagesLandWhereDropped()
+    {
+        QTemporaryDir dir;
+        QImage photo(2400, 800, QImage::Format_RGB32); // bigger than any form needs
+        photo.fill(Qt::darkBlue);
+        const QString a = dir.filePath(u"a.png"_s);
+        const QString b = dir.filePath(u"b.jpg"_s);
+        QVERIFY(photo.save(a));
+        QVERIFY(photo.save(b));
+
+        auto drag = [&](const QStringList &files, QPoint where) {
+            auto *mime = new QMimeData;
+            QList<QUrl> urls;
+            for (const QString &f : files)
+                urls << QUrl::fromLocalFile(f);
+            mime->setUrls(urls);
+            QDragEnterEvent enter(where, Qt::CopyAction, mime, Qt::LeftButton, {});
+            QApplication::sendEvent(view->viewport(), &enter);
+            QDragMoveEvent move(where, Qt::CopyAction, mime, Qt::LeftButton, {});
+            QApplication::sendEvent(view->viewport(), &move);
+            const bool accepted = move.isAccepted();
+            QDropEvent drop(where, Qt::CopyAction, mime, Qt::LeftButton, {});
+            if (accepted)
+                QApplication::sendEvent(view->viewport(), &drop);
+            delete mime;
+            return accepted;
+        };
+
+        QVERIFY(drag({a}, at(300, 400)));
+        QCOMPARE(view->overlays().size(), 1);
+        const Overlay placed = view->overlays().constFirst();
+        QCOMPARE(placed.kind, Overlay::Kind::Image);
+        QVERIFY(QLineF(placed.rect.center(), QPointF(300, 400)).length() < 1.5);
+        QCOMPARE(placed.image.width(), 1200); // scaled down, like Add Image
+        QCOMPARE(undo()->undoText(), u"Add Image"_s);
+        undo()->undo();
+        QCOMPARE(view->overlays().size(), 0);
+
+        // Off the page: refused.
+        QVERIFY(!drag({a}, QPoint(2, 2)));
+        QCOMPARE(view->overlays().size(), 0);
+
+        // Two at once: both, slightly cascaded.
+        QVERIFY(drag({a, b}, at(300, 400)));
+        QCOMPARE(view->overlays().size(), 2);
+        QVERIFY(view->overlays().at(1).rect.topLeft() != view->overlays().at(0).rect.topLeft());
+
+        // Something that isn't an image or PDF: refused.
+        const QString text = dir.filePath(u"notes.txt"_s);
+        QFile f(text);
+        QVERIFY(f.open(QIODevice::WriteOnly));
+        f.write("hello");
+        f.close();
+        QVERIFY(!drag({text}, at(300, 400)));
+    }
+
+    void droppedPdfAsksToBeOpened()
+    {
+        QSignalSpy spy(view.get(), &PageView::pdfDropped);
+        auto *mime = new QMimeData;
+        mime->setUrls({QUrl::fromLocalFile(u"/tmp/other form.pdf"_s)});
+        QDragEnterEvent enter(QPoint(5, 5), Qt::CopyAction, mime, Qt::LeftButton, {});
+        QApplication::sendEvent(view->viewport(), &enter);
+        QVERIFY(enter.isAccepted());
+        QDragMoveEvent move(QPoint(5, 5), Qt::CopyAction, mime, Qt::LeftButton, {}); // off the page: fine for a PDF
+        QApplication::sendEvent(view->viewport(), &move);
+        QVERIFY(move.isAccepted());
+        QDropEvent drop(QPoint(5, 5), Qt::CopyAction, mime, Qt::LeftButton, {});
+        QApplication::sendEvent(view->viewport(), &drop);
+        QCOMPARE(spy.size(), 1);
+        QCOMPARE(spy.at(0).at(0).toString(), u"/tmp/other form.pdf"_s);
+        QCOMPARE(view->overlays().size(), 0);
+        delete mime;
     }
 
     void closingClearsHistory()

@@ -22,6 +22,7 @@ add_library(kachetui STATIC
     ui/mainwindow.cpp ui/mainwindow.h
     ui/pageview.cpp ui/pageview.h
     ui/settingsdialog.cpp ui/settingsdialog.h
+    ui/printing.cpp ui/printing.h
     ui/signaturepad.cpp ui/signaturepad.h
     ui/thumbnailpanel.cpp ui/thumbnailpanel.h
     ui/overlayitems.cpp ui/overlayitems.h
@@ -32,6 +33,7 @@ target_include_directories(kachetui PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/ui ${CMAK
 target_link_libraries(kachetui PUBLIC
     kachetcore
     Qt6::Widgets
+    Qt6::PrintSupport
     PkgConfig::POPPLER_QT6
     KF6::ConfigCore
     KF6::ConfigGui

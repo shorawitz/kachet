@@ -14,7 +14,10 @@
 
 #include <QApplication>
 #include <QDockWidget>
+#include <QDragEnterEvent>
 #include <QFile>
+#include <QMimeData>
+#include <QUrl>
 #include <QMenu>
 #include <QFileInfo>
 #include <QGraphicsItem>
@@ -266,6 +269,30 @@ private Q_SLOTS:
         QCOMPARE(dock->isVisible(), !shown);
         toggle->trigger();
         QCOMPARE(dock->isVisible(), shown);
+    }
+
+    void droppingAPdfOnTheWindowOpensIt()
+    {
+        QTemporaryDir dir;
+        const QString path = dir.filePath(u"dropped.pdf"_s);
+        {
+            QPdfWriter writer(path);
+            QPainter p(&writer);
+        }
+        MainWindow window;
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        QVERIFY(window.acceptDrops());
+        auto *mime = new QMimeData;
+        mime->setUrls({QUrl::fromLocalFile(path)});
+        QDragEnterEvent enter(QPoint(10, 10), Qt::CopyAction, mime, Qt::LeftButton, {});
+        QApplication::sendEvent(&window, &enter);
+        QVERIFY(enter.isAccepted());
+        QDropEvent drop(QPoint(10, 10), Qt::CopyAction, mime, Qt::LeftButton, {});
+        QApplication::sendEvent(&window, &drop);
+        QCOMPARE(window.pageView()->pageCount(), 1);
+        QVERIFY(window.windowTitle().contains(u"dropped.pdf"_s));
+        delete mime;
     }
 };
 

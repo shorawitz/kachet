@@ -60,6 +60,8 @@ public:
     void armImage(const QImage &image, const QByteArray &key);
     // A check mark or cross (ZapfDingbats), centred on the click.
     void armMark(const QString &glyph, const QString &undoText);
+    // Places an image centred on a point of a page, as one undo step ("Add Image").
+    void placeImage(int page, QPointF centre, const QImage &image, const QByteArray &key);
     // Ready-made text such as today's date, placed like a text box but not opened for typing.
     void armStamp(const QString &text, const QString &undoText);
     void disarm();
@@ -89,6 +91,8 @@ public:
 
 Q_SIGNALS:
     void modified();
+    // A PDF was dropped on the view; the window opens it.
+    void pdfDropped(const QString &path);
     // A document was loaded or closed: the page list is new.
     void pagesChanged();
     void currentPageChanged(int page);
@@ -98,6 +102,9 @@ protected:
     void mousePressEvent(QMouseEvent *event) override;
     void mouseReleaseEvent(QMouseEvent *event) override;
     void focusInEvent(QFocusEvent *event) override;
+    void dragEnterEvent(QDragEnterEvent *event) override;
+    void dragMoveEvent(QDragMoveEvent *event) override;
+    void dropEvent(QDropEvent *event) override;
     void resizeEvent(QResizeEvent *event) override;
     void keyPressEvent(QKeyEvent *event) override;
     void wheelEvent(QWheelEvent *event) override;
