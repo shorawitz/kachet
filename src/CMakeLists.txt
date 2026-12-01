@@ -19,10 +19,12 @@ kde_target_enable_exceptions(kachetcore PRIVATE)
 
 # The window, the page view and the overlay items.
 add_library(kachetui STATIC
+    ui/digitalsigning.cpp ui/digitalsigning.h
     ui/formfields.cpp ui/formfields.h
     ui/mainwindow.cpp ui/mainwindow.h
     ui/pageview.cpp ui/pageview.h
     ui/settingsdialog.cpp ui/settingsdialog.h
+    ui/signdialog.cpp ui/signdialog.h
     ui/printing.cpp ui/printing.h
     ui/signaturepad.cpp ui/signaturepad.h
     ui/thumbnailpanel.cpp ui/thumbnailpanel.h

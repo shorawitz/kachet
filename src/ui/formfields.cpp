@@ -7,6 +7,8 @@
 #include <QGraphicsSceneMouseEvent>
 #include <QPainter>
 
+#include <KLocalizedString>
+
 #include <poppler-form.h>
 
 FormFieldItem::FormFieldItem(Poppler::FormField *field, Kind kind, int page, const QRectF &rect, QGraphicsItem *parent)
@@ -19,7 +21,7 @@ FormFieldItem::FormFieldItem(Poppler::FormField *field, Kind kind, int page, con
     setPos(rect.topLeft());
     setAcceptHoverEvents(true);
     setCursor(kind == Kind::Text || kind == Kind::MultilineText || kind == Kind::Password ? Qt::IBeamCursor : Qt::PointingHandCursor);
-    setToolTip(m_field->uiName().isEmpty() ? QString() : m_field->uiName());
+    setToolTip(kind == Kind::Signature ? i18n("Click to sign here digitally") : m_field->uiName());
 }
 
 QString FormFieldItem::name() const
@@ -38,6 +40,8 @@ QVariant FormFieldItem::value() const
     case Kind::CheckBox:
     case Kind::Radio:
         return static_cast<Poppler::FormFieldButton *>(m_field)->state();
+    case Kind::Signature:
+        return {};
     case Kind::Choice: {
         auto *choice = static_cast<Poppler::FormFieldChoice *>(m_field);
         QVariantList chosen;
@@ -60,6 +64,8 @@ void FormFieldItem::setValue(const QVariant &value)
     case Kind::CheckBox:
     case Kind::Radio:
         static_cast<Poppler::FormFieldButton *>(m_field)->setState(value.toBool());
+        break;
+    case Kind::Signature:
         break;
     case Kind::Choice: {
         auto *choice = static_cast<Poppler::FormFieldChoice *>(m_field);
@@ -95,7 +101,8 @@ void FormFieldItem::paint(QPainter *painter, const QStyleOptionGraphicsItem *, Q
 {
     // Light blue, like Okular's "Show Forms", a little stronger under the pointer.
     painter->setPen(Qt::NoPen);
-    painter->setBrush(QColor(0x3d, 0xae, 0xe9, m_hover || m_ring ? 70 : 38));
+    const QColor tint = m_kind == Kind::Signature ? QColor(0xf6, 0x74, 0x00) : QColor(0x3d, 0xae, 0xe9);
+    painter->setBrush(QColor(tint.red(), tint.green(), tint.blue(), m_hover || m_ring ? 70 : 38));
     painter->drawRect(boundingRect());
     if (m_ring) {
         QPen pen(QColor(0x3d, 0xae, 0xe9), 2);

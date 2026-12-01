@@ -8,7 +8,9 @@
 #include "overlaywriter.h"
 #include "pageview.h"
 #include "pdfinspector.h"
+#include "formfields.h"
 #include "settingsdialog.h"
+#include "signdialog.h"
 #include "printing.h"
 #include "signaturepad.h"
 #include "thumbnailpanel.h"
@@ -26,7 +28,10 @@
 #include <KSharedConfig>
 #include <KStandardAction>
 
+#include <poppler-form.h>
+
 #include <QActionGroup>
+#include <QApplication>
 #include <QColorDialog>
 #include <QCryptographicHash>
 #include <QDockWidget>
@@ -124,6 +129,12 @@ MainWindow::MainWindow(QWidget *parent)
         setModified(true);
         updateActions();
     });
+    connect(m_view, &PageView::signatureBoxChosen, this, [this](int page, const QRectF &box) {
+        signAt(page, box, QString());
+    });
+    connect(m_view, &PageView::signatureFieldChosen, this, [this](FormFieldItem *field) {
+        signAt(field->page(), field->mapRectToParent(field->boundingRect()), field->field()->fullyQualifiedName());
+    });
     connect(m_view, &PageView::pdfDropped, this, [this](const QString &path) {
         openFile(path);
     });
@@ -136,6 +147,7 @@ MainWindow::MainWindow(QWidget *parent)
 
     setupActions();
     setupGUI(Default, u"kachetui.rc"_s);
+    DigitalSigning::setNssDirectory(KachetSettings::nssDirectory());
     applySettings();
     refreshSignatureList();
     updateActions();
@@ -247,6 +259,12 @@ void MainWindow::setupActions()
         KachetSettings::self()->save();
     });
 
+    a = ac->addAction(u"sign_digitally"_s);
+    a->setText(i18n("Sign &Digitally…"));
+    a->setIcon(QIcon::fromTheme(u"view-certificate-sign"_s));
+    a->setToolTip(i18n("Sign a copy with your certificate, so anyone can check it wasn't changed afterwards"));
+    connect(a, &QAction::triggered, this, &MainWindow::signDigitally);
+
     a = ac->addAction(u"draw_signature"_s);
     a->setText(i18n("&Draw New Signature…"));
     a->setIcon(QIcon::fromTheme(u"draw-freehand"_s));
@@ -323,7 +341,8 @@ bool MainWindow::openFile(const QString &path)
     const PdfInfo info = inspectPdf(bytes);
     QString error = info.error;
     // A copy Kachet saved: take what it added back off, to edit it again.
-    const OverlayReader::Result saved = info.valid ? OverlayReader::read(bytes) : OverlayReader::Result();
+    // Not from a signed file: taking Kachet's additions off would break the signature.
+    const OverlayReader::Result saved = info.valid && !info.hasDigitalSignatures ? OverlayReader::read(bytes) : OverlayReader::Result();
     const QByteArray pages = saved.found ? saved.cleanPdf : bytes;
     if (!info.valid || !m_view->load(pages, &error)) {
         KMessageBox::error(this, i18n("Could not open %1: %2", QFileInfo(path).fileName(), error));
@@ -335,6 +354,7 @@ bool MainWindow::openFile(const QString &path)
     // Saving a copy Kachet made goes back to that copy; anything else is saved as a new one.
     m_savePath = saved.found ? m_path : QString();
     m_original = pages;
+    m_signed = info.hasDigitalSignatures;
     setModified(false);
     // After the window has its real size (it may not be shown yet).
     QTimer::singleShot(0, m_view, [this] {
@@ -355,23 +375,26 @@ bool MainWindow::openFile(const QString &path)
         m_notice->setText(i18n("What Kachet added to this copy earlier is now part of the page and can't be edited: %1", saved.problem));
         m_notice->animatedShow();
     } else if (info.hasDigitalSignatures) {
-        m_notice->setMessageType(KMessageWidget::Warning);
-        m_notice->setText(i18n("This PDF is digitally signed. Saving a copy with your changes will make those signatures show as invalid."));
-        m_notice->animatedShow();
-    } else if (info.hasFormFields && m_view->formFields().isEmpty()) {
-        // Every field locked by whoever made the file (often a finished record).
-        m_notice->setMessageType(KMessageWidget::Information);
-        m_notice->setText(i18n("This form's fields are locked by whoever made it, so they can't be changed. You can still add text, marks and "
-                               "signatures on top."));
-        m_notice->animatedShow();
+        showSignatureStatus(bytes);
     } else if (info.hasFormFields) {
+        int fillable = 0;
+        for (FormFieldItem *f : m_view->formFields())
+            fillable += f->kind() != FormFieldItem::Kind::Signature;
+        QStringList parts;
+        if (info.fillInFields > 0 && fillable == 0) {
+            // Every field locked by whoever made the file (often a finished record).
+            parts << i18n("This form's fields are locked by whoever made it, so they can't be changed.");
+        } else if (fillable > 0) {
+            parts << (info.lockedFields > 0 ? i18np("This form has fill-in fields, shown in blue: click one, or press Tab, to fill it in (1 more is locked by whoever made it).",
+                                                    "This form has fill-in fields, shown in blue: click one, or press Tab, to fill it in (%1 more are locked by whoever made it).",
+                                                    info.lockedFields)
+                                            : i18n("This form has its own fill-in fields, shown in blue: click one, or press Tab, to fill it in."));
+        }
+        if (info.emptySignatureFields > 0)
+            parts << i18n("Signature fields (in yellow) are signed with Sign Digitally.");
+        parts << i18n("You can still add text, marks and signatures on top.");
         m_notice->setMessageType(KMessageWidget::Information);
-        const QString fill = info.lockedFields > 0
-            ? i18np("This form has fill-in fields, shown in blue: click one, or press Tab, to fill it in (1 more is locked by whoever made it).",
-                    "This form has fill-in fields, shown in blue: click one, or press Tab, to fill it in (%1 more are locked by whoever made it).",
-                    info.lockedFields)
-            : i18n("This form has its own fill-in fields, shown in blue: click one, or press Tab, to fill it in.");
-        m_notice->setText(fill + u' ' + i18n("You can still add text, marks and signatures anywhere."));
+        m_notice->setText(parts.join(u' '));
         m_notice->animatedShow();
     } else {
         m_notice->animatedHide();
@@ -443,6 +466,13 @@ bool MainWindow::saveAs()
 
 bool MainWindow::writeTo(const QString &path)
 {
+    if (m_signed
+        && KMessageBox::warningContinueCancel(this,
+                                              i18n("This PDF is digitally signed. A copy with your changes will show its signatures as broken, because "
+                                                   "the signed document was changed."),
+                                              i18n("Signed Document"), KGuiItem(i18n("Save Anyway"), u"document-save"_s))
+            != KMessageBox::Continue)
+        return false;
     // Always original + current overlays, so saving twice never stacks a second copy.
     // The PDF's own fields with what was filled in, then everything added on top.
     const QByteArray withFields = m_view->pdfWithFieldValues(m_original);
@@ -586,7 +616,7 @@ void MainWindow::updateTitle()
 void MainWindow::updateActions()
 {
     const bool open = !m_original.isEmpty();
-    for (const char *name : {"file_save", "file_save_as", "file_close", "file_print", "file_print_preview", "add_text", "add_signature", "add_image", "add_check", "add_cross", "add_date", "remove_overlay", "text_color",
+    for (const char *name : {"file_save", "file_save_as", "file_close", "file_print", "file_print_preview", "add_text", "add_signature", "add_image", "add_check", "add_cross", "add_date", "sign_digitally", "remove_overlay", "text_color",
                              "text_bigger", "text_smaller", "view_zoom_in", "view_zoom_out", "view_fit_to_width"}) {
         if (QAction *a = actionCollection()->action(QLatin1String(name)))
             a->setEnabled(open);
@@ -642,6 +672,104 @@ void MainWindow::applySettings()
     const QColor color = KachetSettings::textColor().isValid() ? KachetSettings::textColor() : QColor(Qt::black);
     m_view->setNewTextColor(color);
     showTextColor(color);
+}
+
+QList<DigitalSigning::Certificate> MainWindow::certificatesOrCreate()
+{
+    QList<DigitalSigning::Certificate> certificates = DigitalSigning::certificates();
+    if (!certificates.isEmpty())
+        return certificates;
+    const auto answer = KMessageBox::questionTwoActionsCancel(
+        this,
+        i18n("You don't have a certificate to sign with yet. Create a personal one now, or set up where your certificates are in Settings?"),
+        i18n("Sign Digitally"),
+        KGuiItem(i18n("Create Personal Certificate…"), u"view-certificate-add"_s),
+        KGuiItem(i18n("Settings…"), u"configure"_s));
+    if (answer == KMessageBox::PrimaryAction) {
+        if (!createPersonalCertificate(this).isEmpty())
+            certificates = DigitalSigning::certificates();
+    } else if (answer == KMessageBox::SecondaryAction) {
+        showSettings();
+    }
+    return certificates;
+}
+
+void MainWindow::signDigitally()
+{
+    if (m_original.isEmpty() || certificatesOrCreate().isEmpty())
+        return;
+    m_view->armSignatureBox();
+    bool emptyFields = false;
+    for (FormFieldItem *f : m_view->formFields())
+        emptyFields |= f->kind() == FormFieldItem::Kind::Signature;
+    statusBar()->showMessage(emptyFields ? i18n("Click a signature field (in yellow), or drag a box where the signature goes. Esc cancels.")
+                                         : i18n("Drag a box where the signature goes, or click for a standard size. Esc cancels."),
+                             15000);
+}
+
+void MainWindow::signAt(int page, const QRectF &box, const QString &field)
+{
+    const QList<DigitalSigning::Certificate> certificates = certificatesOrCreate();
+    if (certificates.isEmpty())
+        return;
+    const QFileInfo fi(m_savePath.isEmpty() ? m_path : m_savePath);
+    const QString suggested = fi.absolutePath() + u'/' + fi.completeBaseName() + i18nc("suffix added to a signed copy's file name", "-signed") + u".pdf"_s;
+    SignDialog dialog(certificates, m_signatures, box.size(), suggested, this);
+    if (dialog.exec() != QDialog::Accepted)
+        return;
+
+    // The copy as Save would write it (fields filled in, everything added), then signed.
+    const QByteArray pdf = filledPdf();
+    if (pdf.isEmpty())
+        return;
+    DigitalSigning::Request request;
+    request.certificate = dialog.certificate();
+    request.password = dialog.password();
+    request.field = field;
+    request.page = page;
+    request.box = box;
+    request.pageSize = m_view->pageSize(page);
+    request.reason = dialog.reason();
+    request.location = dialog.location();
+    request.appearance = dialog.appearance();
+    QApplication::setOverrideCursor(Qt::WaitCursor);
+    const DigitalSigning::Result result = DigitalSigning::sign(pdf, dialog.outputPath(), request);
+    QApplication::restoreOverrideCursor();
+    if (!result.ok) {
+        KMessageBox::error(this, result.error, i18n("Sign Digitally"));
+        return;
+    }
+    // Everything on screen is in the signed copy now: open that, nothing to save.
+    setModified(false);
+    m_view->undoStack()->setClean();
+    openFile(dialog.outputPath());
+}
+
+void MainWindow::showSignatureStatus(const QByteArray &pdf)
+{
+    const QList<DigitalSigning::Signature> signatures = DigitalSigning::verify(pdf);
+    QStringList lines;
+    bool broken = false;
+    bool changed = false;
+    for (const DigitalSigning::Signature &s : signatures) {
+        const QString who = s.signer.isEmpty() ? i18n("an unknown signer") : s.signer;
+        const QString when = QLocale().toString(s.signedAt, QLocale::ShortFormat);
+        if (!s.valid) {
+            broken = true;
+            lines << i18n("The signature by %1 is broken: the signed document was changed.", who);
+        } else if (!s.wholeDocument) {
+            changed = true;
+            lines << i18n("Signed by %1 on %2, but the document was changed after signing.", who, when);
+        } else {
+            lines << i18n("Signed by %1 on %2. The signature is valid: nothing changed since.", who, when)
+                    + (s.trusted ? QString() : u' ' + i18n("The signer's identity isn't verified on this computer."));
+        }
+    }
+    if (lines.isEmpty())
+        lines << i18n("This PDF is digitally signed.");
+    m_notice->setMessageType(broken ? KMessageWidget::Error : changed ? KMessageWidget::Warning : KMessageWidget::Positive);
+    m_notice->setText(lines.join(u'\n') + u'\n' + i18n("Saving a copy with changes would break the signatures."));
+    m_notice->animatedShow();
 }
 
 void MainWindow::showSettings()

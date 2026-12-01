@@ -85,6 +85,10 @@ public:
     void placeImage(int page, QPointF centre, const QImage &image, const QByteArray &key);
     // Ready-made text such as today's date, placed like a text box but not opened for typing.
     void armStamp(const QString &text, const QString &undoText);
+    // The next click or drag on a page chooses where a digital signature goes: drag a box,
+    // click for a standard-size box, or click an empty signature field.
+    void armSignatureBox();
+    static QSizeF standardSignatureBox() { return {198, 58}; } // 2.75 x 0.8 inches
     void disarm();
 
     // Every change to the overlays goes through this stack.
@@ -112,6 +116,10 @@ public:
 
 Q_SIGNALS:
     void modified();
+    // Where a digital signature goes: a new box (points on the page as shown)...
+    void signatureBoxChosen(int page, const QRectF &box);
+    // ...or one of the form's empty signature fields (clicked, with or without the tool).
+    void signatureFieldChosen(FormFieldItem *field);
     // A PDF was dropped on the view; the window opens it.
     void pdfDropped(const QString &path);
     // A document was loaded or closed: the page list is new.
@@ -122,6 +130,7 @@ Q_SIGNALS:
 protected:
     void mousePressEvent(QMouseEvent *event) override;
     void mouseReleaseEvent(QMouseEvent *event) override;
+    void mouseMoveEvent(QMouseEvent *event) override;
     void focusInEvent(QFocusEvent *event) override;
     void dragEnterEvent(QDragEnterEvent *event) override;
     void dragMoveEvent(QDragMoveEvent *event) override;
@@ -133,7 +142,7 @@ protected:
     void wheelEvent(QWheelEvent *event) override;
 
 private:
-    enum class Tool { Select, Text, Image, Mark, Stamp };
+    enum class Tool { Select, Text, Image, Mark, Stamp, SignatureBox };
 
     void layoutPages();
     // Renders the pages on and near the screen at the current zoom, and frees pictures of
@@ -179,6 +188,9 @@ private:
     QString m_armedText;
     QString m_armedUndoText;
     QTimer m_renderTimer;
+    QGraphicsRectItem *m_rubberBand = nullptr; // the box being dragged for a signature
+    int m_rubberPage = -1;
+    QPointF m_rubberStart;
     QUndoStack *m_undo;
     QHash<QGraphicsItem *, QPointF> m_positionsAtPress;
 };

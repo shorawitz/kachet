@@ -12,7 +12,8 @@ class FormField;
 }
 
 // A fill-in field the PDF itself defines (AcroForm), over its place on the page:
-// highlighted in light blue, with a pointer that says what clicking does. The page's
+// highlighted in light blue (an empty signature field, waiting for a digital signature,
+// in yellow), with a pointer that says what clicking does. The page's
 // own rendering shows the field's value; clicking asks the view to change it.
 class FormFieldItem : public QGraphicsObject
 {
@@ -21,7 +22,7 @@ public:
     enum { Type = UserType + 3 };
     int type() const override { return Type; }
 
-    enum class Kind { Text, MultilineText, Password, CheckBox, Radio, Choice };
+    enum class Kind { Text, MultilineText, Password, CheckBox, Radio, Choice, Signature };
 
     FormFieldItem(Poppler::FormField *field, Kind kind, int page, const QRectF &rect, QGraphicsItem *parent);
 

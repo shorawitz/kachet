@@ -3,6 +3,8 @@
 
 #include "settingsdialog.h"
 #include "datestamp.h"
+#include "digitalsigning.h"
+#include "signdialog.h"
 #include "kachetsettings.h"
 #include "signaturelibrary.h"
 
@@ -13,6 +15,7 @@
 #include <QComboBox>
 #include <QDesktopServices>
 #include <QDir>
+#include <QFileInfo>
 #include <QDoubleSpinBox>
 #include <QFormLayout>
 #include <QHBoxLayout>
@@ -33,6 +36,7 @@ SettingsDialog::SettingsDialog(SignatureLibrary &library, QWidget *parent)
     addPage(fillingInPage(), i18n("Filling In"), u"insert-text"_s, i18n("New text, marks and dates"));
     addPage(signaturesPage(), i18n("Signatures"), u"document-sign"_s, i18n("Your signatures and how they are placed"));
     addPage(savingPage(), i18n("Saving"), u"document-save"_s, i18n("Filled-in copies"));
+    addPage(signingPage(), i18n("Digital Signatures"), u"view-certificate-sign"_s, i18n("Certificates for signing digitally"));
 }
 
 QWidget *SettingsDialog::fillingInPage()
@@ -121,6 +125,76 @@ void SettingsDialog::refreshSignatures()
     m_signatures->clear();
     for (const SignatureLibrary::Entry &e : m_library.entries())
         new QListWidgetItem(QIcon(e.path), e.name, m_signatures);
+}
+
+QWidget *SettingsDialog::signingPage()
+{
+    auto *page = new QWidget(this);
+    auto *layout = new QVBoxLayout(page);
+
+    layout->addWidget(new QLabel(i18n("Certificates you can sign with:"), page));
+    m_certificates = new QListWidget(page);
+    m_certificates->setSelectionMode(QAbstractItemView::NoSelection);
+    layout->addWidget(m_certificates);
+    auto *buttons = new QHBoxLayout;
+    auto *create = new QPushButton(QIcon::fromTheme(u"view-certificate-add"_s), i18n("&Create Personal Certificate…"), page);
+    create->setToolTip(i18n("A certificate for signing on this computer, stored with GnuPG"));
+    connect(create, &QPushButton::clicked, this, [this] {
+        if (!createPersonalCertificate(this).isEmpty())
+            refreshCertificates();
+    });
+    auto *refresh = new QPushButton(QIcon::fromTheme(u"view-refresh"_s), i18n("&Refresh"), page);
+    connect(refresh, &QPushButton::clicked, this, &SettingsDialog::refreshCertificates);
+    buttons->addWidget(create);
+    buttons->addStretch();
+    buttons->addWidget(refresh);
+    layout->addLayout(buttons);
+
+    auto *form = new QFormLayout;
+    auto *nss = new QLineEdit(page);
+    nss->setObjectName(u"kcfg_NssDirectory"_s);
+    nss->setPlaceholderText(QDir::homePath() + u"/.pki/nssdb"_s);
+    auto *nssRow = new QHBoxLayout;
+    nssRow->addWidget(nss);
+    // Firefox keeps its own NSS store; certificates imported there can sign here too.
+    QString firefox;
+    const QStringList roots{QDir::homePath() + u"/.mozilla/firefox"_s, QDir::homePath() + u"/snap/firefox/common/.mozilla/firefox"_s};
+    for (const QString &root : roots) {
+        for (const QFileInfo &profile : QDir(root).entryInfoList(QDir::Dirs | QDir::NoDotAndDotDot))
+            if (firefox.isEmpty() && QFileInfo::exists(profile.filePath() + u"/cert9.db"_s))
+                firefox = profile.filePath();
+    }
+    if (!firefox.isEmpty()) {
+        auto *useFirefox = new QPushButton(QIcon::fromTheme(u"firefox"_s), i18n("Use Firefox's"), page);
+        connect(useFirefox, &QPushButton::clicked, nss, [nss, firefox] {
+            nss->setText(firefox);
+        });
+        nssRow->addWidget(useFirefox);
+    }
+    form->addRow(i18n("NSS certificate store:"), nssRow);
+    layout->addLayout(form);
+    auto *note = new QLabel(i18n("Certificates come from GnuPG (gpgsm) and from the NSS store above, which Okular and Firefox use too. A "
+                                 "different NSS store is used after Kachet restarts."),
+                            page);
+    note->setWordWrap(true);
+    layout->addWidget(note);
+    refreshCertificates();
+    return page;
+}
+
+void SettingsDialog::refreshCertificates()
+{
+    m_certificates->clear();
+    const QList<DigitalSigning::Certificate> certificates = DigitalSigning::certificates();
+    for (const DigitalSigning::Certificate &c : certificates) {
+        const QString store = c.store == DigitalSigning::Store::NSS ? i18nc("certificate store", "NSS") : i18nc("certificate store", "GnuPG");
+        new QListWidgetItem(QIcon::fromTheme(u"view-certificate"_s),
+                            i18nc("certificate, its store, how long it's valid", "%1 (%2, valid until %3)", c.label(), store,
+                                  QLocale().toString(c.validUntil.date(), QLocale::ShortFormat)),
+                            m_certificates);
+    }
+    if (certificates.isEmpty())
+        new QListWidgetItem(i18n("None yet. Create a personal certificate, or import one into GnuPG or the NSS store."), m_certificates);
 }
 
 QWidget *SettingsDialog::savingPage()

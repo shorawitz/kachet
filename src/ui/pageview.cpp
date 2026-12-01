@@ -500,6 +500,12 @@ void PageView::armStamp(const QString &text, const QString &undoText)
     viewport()->setCursor(Qt::IBeamCursor);
 }
 
+void PageView::armSignatureBox()
+{
+    m_tool = Tool::SignatureBox;
+    viewport()->setCursor(Qt::CrossCursor);
+}
+
 void PageView::disarm()
 {
     m_tool = Tool::Select;
@@ -507,6 +513,7 @@ void PageView::disarm()
     m_armedKey.clear();
     m_armedText.clear();
     m_armedUndoText.clear();
+    delete std::exchange(m_rubberBand, nullptr);
     viewport()->unsetCursor();
 }
 
@@ -585,6 +592,31 @@ void PageView::fitWidth()
 void PageView::mousePressEvent(QMouseEvent *event)
 {
     setFocusedField(nullptr);
+    if (m_tool == Tool::SignatureBox && event->button() == Qt::LeftButton) {
+        QPointF pos;
+        const int page = pageAt(mapToScene(event->position().toPoint()), &pos);
+        if (page >= 0) {
+            // On an empty signature field: that field.
+            for (QGraphicsItem *item : items(event->position().toPoint())) {
+                if (auto *field = qgraphicsitem_cast<FormFieldItem *>(item); field && field->kind() == FormFieldItem::Kind::Signature) {
+                    disarm();
+                    Q_EMIT signatureFieldChosen(field);
+                    event->accept();
+                    return;
+                }
+            }
+            m_rubberPage = page;
+            m_rubberStart = pos;
+            m_rubberBand = new QGraphicsRectItem(QRectF(pos, QSizeF()), m_pages.at(page));
+            QPen pen(QColor(0xf6, 0x74, 0x00), 1.5, Qt::DashLine);
+            pen.setCosmetic(true);
+            m_rubberBand->setPen(pen);
+            m_rubberBand->setBrush(QColor(0xf6, 0x74, 0x00, 30));
+            m_rubberBand->setZValue(20);
+        }
+        event->accept();
+        return;
+    }
     if (m_tool != Tool::Select && event->button() == Qt::LeftButton) {
         QPointF pos;
         const int page = pageAt(mapToScene(event->position().toPoint()), &pos);
@@ -622,8 +654,37 @@ void PageView::mousePressEvent(QMouseEvent *event)
             m_positionsAtPress.insert(item, item->pos());
 }
 
+void PageView::mouseMoveEvent(QMouseEvent *event)
+{
+    if (m_rubberBand) {
+        const QPointF pos = m_pages.at(m_rubberPage)->mapFromScene(mapToScene(event->position().toPoint()));
+        const QRectF page = m_pages.at(m_rubberPage)->rect();
+        const QPointF clamped(std::clamp(pos.x(), 0.0, page.width()), std::clamp(pos.y(), 0.0, page.height()));
+        m_rubberBand->setRect(QRectF(m_rubberStart, clamped).normalized());
+        event->accept();
+        return;
+    }
+    QGraphicsView::mouseMoveEvent(event);
+}
+
 void PageView::mouseReleaseEvent(QMouseEvent *event)
 {
+    if (m_rubberBand && event->button() == Qt::LeftButton) {
+        QRectF box = m_rubberBand->rect();
+        const int page = m_rubberPage;
+        const QRectF area = m_pages.at(page)->rect();
+        if (box.width() < 20 || box.height() < 10) {
+            // A click, not a drag: a standard-size box centred there, kept on the page.
+            box = QRectF(QPointF(), standardSignatureBox());
+            box.moveCenter(m_rubberStart);
+            box.moveLeft(std::clamp(box.left(), 0.0, area.width() - box.width()));
+            box.moveTop(std::clamp(box.top(), 0.0, area.height() - box.height()));
+        }
+        disarm();
+        Q_EMIT signatureBoxChosen(page, box);
+        event->accept();
+        return;
+    }
     QGraphicsView::mouseReleaseEvent(event);
     QHash<QGraphicsItem *, QPointF> before;
     QHash<QGraphicsItem *, QPointF> after;
@@ -669,8 +730,14 @@ void PageView::createFields()
             case Poppler::FormField::FormChoice:
                 kind = FormFieldItem::Kind::Choice;
                 break;
+            case Poppler::FormField::FormSignature:
+                // Only empty ones: a signed field is part of the page now.
+                if (static_cast<Poppler::FormFieldSignature *>(field.get())->signatureType() != Poppler::FormFieldSignature::UnsignedSignature)
+                    continue;
+                kind = FormFieldItem::Kind::Signature;
+                break;
             default:
-                continue; // signature fields are for digital signing
+                continue;
             }
             // Poppler gives the field's place as a fraction of the page as shown.
             const QRectF r = field->rect().normalized();
@@ -686,7 +753,10 @@ void PageView::createFields()
 
 QList<FormFieldItem *> PageView::fieldsInTabOrder() const
 {
-    QList<FormFieldItem *> order = m_fieldItems;
+    QList<FormFieldItem *> order;
+    for (FormFieldItem *f : m_fieldItems)
+        if (f->kind() != FormFieldItem::Kind::Signature) // signed with Sign Digitally, not typed
+            order << f;
     std::stable_sort(order.begin(), order.end(), [](const FormFieldItem *a, const FormFieldItem *b) {
         if (a->page() != b->page())
             return a->page() < b->page();
@@ -787,6 +857,9 @@ void PageView::activateField(FormFieldItem *field)
         return;
     const QString what = i18nc("@action undo text; %1 is the field's name", "Fill In “%1”", field->name());
     switch (field->kind()) {
+    case FormFieldItem::Kind::Signature:
+        Q_EMIT signatureFieldChosen(field);
+        break;
     case FormFieldItem::Kind::Text:
     case FormFieldItem::Kind::MultilineText:
     case FormFieldItem::Kind::Password:

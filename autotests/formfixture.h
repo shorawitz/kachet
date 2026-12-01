@@ -3,7 +3,8 @@
 
 // Builds a one-page Letter PDF with its own fill-in fields (AcroForm), like a real form:
 // a text field "name", a check box "agree", a radio group "size" (Small, Large) and a
-// drop-down "colour" (Red, Green, Blue). `rotate` sets the page's /Rotate.
+// drop-down "colour" (Red, Green, Blue). `rotate` sets the page's /Rotate; with
+// `signatureField`, also an empty signature field "signature" waiting to be signed.
 #pragma once
 #include <QByteArray>
 #include <qpdf/QPDF.hh>
@@ -11,7 +12,7 @@
 #include <qpdf/QPDFWriter.hh>
 #include <string>
 
-inline QByteArray makeFormPdf(int rotate = 0)
+inline QByteArray makeFormPdf(int rotate = 0, bool signatureField = false)
 {
     QPDF pdf;
     pdf.emptyPDF();
@@ -64,12 +65,19 @@ inline QByteArray makeFormPdf(int rotate = 0)
         {"/Opt", QPDFObjectHandle::newArray({str("Red"), str("Green"), str("Blue")})}, {"/Rect", rect(150, 550, 300, 570)},
         {"/DA", str("/Helv 12 Tf 0 g")}, {"/F", QPDFObjectHandle::newInteger(4)}, {"/P", page},
     }));
+    // An empty signature field "signature" at (300,100)-(500,150), if asked for.
+    QPDFObjectHandle sig = pdf.makeIndirectObject(QPDFObjectHandle::newDictionary({
+        {"/Type", name("/Annot")}, {"/Subtype", name("/Widget")}, {"/FT", name("/Sig")}, {"/T", str("signature")},
+        {"/Rect", rect(300, 100, 500, 150)}, {"/F", QPDFObjectHandle::newInteger(4)}, {"/P", page},
+    }));
     QPDFObjectHandle annots = QPDFObjectHandle::newArray({text, check});
     for (int i = 0; i < kids.getArrayNItems(); ++i) annots.appendItem(kids.getArrayItem(i));
     annots.appendItem(combo);
+    if (signatureField)
+        annots.appendItem(sig);
     page.replaceKey("/Annots", annots);
     QPDFPageDocumentHelper(pdf).addPage(QPDFPageObjectHelper(page), false);
-    pdf.getRoot().replaceKey("/AcroForm", QPDFObjectHandle::newDictionary({{"/Fields", QPDFObjectHandle::newArray({text, check, radio, combo})}, {"/DR", dr}, {"/DA", str("/Helv 0 Tf 0 g")}}));
+    pdf.getRoot().replaceKey("/AcroForm", QPDFObjectHandle::newDictionary({{"/Fields", signatureField ? QPDFObjectHandle::newArray({text, check, radio, combo, sig}) : QPDFObjectHandle::newArray({text, check, radio, combo})}, {"/DR", dr}, {"/DA", str("/Helv 0 Tf 0 g")}}));
     QPDFWriter w(pdf);
     w.setOutputMemory();
     w.write();

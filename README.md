@@ -35,6 +35,9 @@ roadmap for what v1 still needs.
 - **Real forms too.** A PDF with its own fill-in fields shows them in blue: click one to
   fill it in, as in Okular. The values are saved into the fields themselves, and anything
   added on top is saved as usual.
+- **Digital signatures too.** Sign Digitally signs a copy with your certificate, so anyone
+  can check it wasn't changed afterwards; the box shows your handwritten signature and
+  who signed. Opening a signed PDF shows whether its signatures still hold.
 - **KDE first.** KXmlGui menus, toolbars and shortcuts, Breeze icons, standard dialogs.
 
 ## How it works
@@ -124,9 +127,12 @@ cmake --install build
 
 - [x] Tab / Shift+Tab between fill-in fields, in reading order; Space ticks or picks
 
+- [x] Digital signing with a certificate (NSS or GnuPG): in a box you draw or a form's
+      signature field, showing your handwritten signature; signed files are checked
+      when opened; Kachet can create a personal certificate
+
 ### Later
 - Incremental save, which keeps existing digital signatures valid
-- Certificate-based digital signing (Poppler has the support)
 - Text outside Latin-1 (needs an embedded font subset)
 
 ## License
