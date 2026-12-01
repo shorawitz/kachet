@@ -26,6 +26,9 @@ public:
 
     bool openFile(const QString &path);
     PageView *pageView() const { return m_view; }
+    // The file as Save would write it: the form's fields filled in and everything added
+    // on top. Empty on failure, after telling the user why. Print uses it too.
+    QByteArray filledPdf();
     // What Save As offers: the opened file's name with the copy suffix (or the copy itself).
     QString suggestedSavePath() const;
 
@@ -40,9 +43,6 @@ private:
     bool save();
     bool saveAs();
     bool writeTo(const QString &path);
-    // The file as Save would write it: the pages plus everything added. Empty on failure,
-    // after telling the user why.
-    QByteArray filledPdf();
     void print();
     void printPreview();
     void closeDocument();

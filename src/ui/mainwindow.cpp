@@ -339,7 +339,7 @@ bool MainWindow::openFile(const QString &path)
         m_notice->animatedShow();
     } else if (info.hasFormFields) {
         m_notice->setMessageType(KMessageWidget::Information);
-        m_notice->setText(i18n("This PDF has its own fill-in fields. You can still type on top of it here, but a form-filling viewer such as Okular fills those fields directly."));
+        m_notice->setText(i18n("This form has its own fill-in fields, shown in blue: click one to fill it in. You can still add text, marks and signatures anywhere."));
         m_notice->animatedShow();
     } else {
         m_notice->animatedHide();
@@ -412,7 +412,13 @@ bool MainWindow::saveAs()
 bool MainWindow::writeTo(const QString &path)
 {
     // Always original + current overlays, so saving twice never stacks a second copy.
-    const OverlayWriter::Result result = OverlayWriter::write(m_original, m_view->overlays());
+    // The PDF's own fields with what was filled in, then everything added on top.
+    const QByteArray withFields = m_view->pdfWithFieldValues(m_original);
+    if (withFields.isEmpty()) {
+        KMessageBox::error(this, i18n("Could not save the values filled into the form's fields."));
+        return false;
+    }
+    const OverlayWriter::Result result = OverlayWriter::write(withFields, m_view->overlays());
     if (!result.ok) {
         KMessageBox::error(this, i18n("Could not save: %1", result.error));
         return false;
@@ -444,7 +450,13 @@ QByteArray MainWindow::filledPdf()
 {
     if (m_original.isEmpty())
         return {};
-    const OverlayWriter::Result result = OverlayWriter::write(m_original, m_view->overlays());
+    // As Save writes it: the form's own fields filled in, then everything added on top.
+    const QByteArray withFields = m_view->pdfWithFieldValues(m_original);
+    if (withFields.isEmpty()) {
+        KMessageBox::error(this, i18n("Could not prepare the values filled into the form's fields."));
+        return {};
+    }
+    const OverlayWriter::Result result = OverlayWriter::write(withFields, m_view->overlays());
     if (!result.ok) {
         KMessageBox::error(this, i18n("Could not prepare the document: %1", result.error));
         return {};

@@ -5,6 +5,9 @@
 
 #include <QColor>
 #include <QHash>
+#include <QVariant>
+
+#include <functional>
 #include <QList>
 #include <QPointF>
 #include <QSizeF>
@@ -13,6 +16,7 @@
 
 #include "overlayitems.h"
 
+class FormFieldItem;
 class QGraphicsItem;
 class ImageOverlayItem;
 class TextOverlayItem;
@@ -102,6 +106,25 @@ private:
     QList<TextOverlayItem *> m_items;
     QList<TextOverlayItem::Content> m_before;
     QColor m_after;
+};
+
+// Filling in one of the PDF's own fields (a radio button switches its group together).
+// Values are applied switched-off first, so a radio group never has two buttons on.
+class FieldValueCommand : public QUndoCommand
+{
+public:
+    FieldValueCommand(const QList<FormFieldItem *> &fields, const QVariantList &before, const QVariantList &after, const QString &text,
+                      std::function<void(int page)> changed);
+    void undo() override;
+    void redo() override;
+
+private:
+    void apply(const QVariantList &values);
+
+    QList<FormFieldItem *> m_fields;
+    QVariantList m_before;
+    QVariantList m_after;
+    std::function<void(int page)> m_changed;
 };
 
 // Ctrl+] / Ctrl+[ presses in a row on the same boxes undo together.

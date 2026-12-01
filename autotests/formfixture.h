@@ -1,0 +1,78 @@
+// SPDX-FileCopyrightText: 2026 David Christensen
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+// Builds a one-page Letter PDF with its own fill-in fields (AcroForm), like a real form:
+// a text field "name", a check box "agree", a radio group "size" (Small, Large) and a
+// drop-down "colour" (Red, Green, Blue). `rotate` sets the page's /Rotate.
+#pragma once
+#include <QByteArray>
+#include <qpdf/QPDF.hh>
+#include <qpdf/QPDFPageDocumentHelper.hh>
+#include <qpdf/QPDFWriter.hh>
+#include <string>
+
+inline QByteArray makeFormPdf(int rotate = 0)
+{
+    QPDF pdf;
+    pdf.emptyPDF();
+    auto name = [](const char *n) { return QPDFObjectHandle::newName(n); };
+    auto str = [](const char *s) { return QPDFObjectHandle::newUnicodeString(s); };
+    auto rect = [](double a, double b, double c, double d) { return QPDFObjectHandle::newArray(QPDFObjectHandle::Rectangle(a, b, c, d)); };
+    QPDFObjectHandle helv = pdf.makeIndirectObject(QPDFObjectHandle::newDictionary({{"/Type", name("/Font")}, {"/Subtype", name("/Type1")}, {"/BaseFont", name("/Helvetica")}, {"/Encoding", name("/WinAnsiEncoding")}}));
+    QPDFObjectHandle zadb = pdf.makeIndirectObject(QPDFObjectHandle::newDictionary({{"/Type", name("/Font")}, {"/Subtype", name("/Type1")}, {"/BaseFont", name("/ZapfDingbats")}}));
+    QPDFObjectHandle dr = QPDFObjectHandle::newDictionary({{"/Font", QPDFObjectHandle::newDictionary({{"/Helv", helv}, {"/ZaDb", zadb}})}});
+    QPDFObjectHandle page = pdf.makeIndirectObject(QPDFObjectHandle::newDictionary({
+        {"/Type", name("/Page")}, {"/MediaBox", rect(0, 0, 612, 792)},
+        {"/Resources", QPDFObjectHandle::newDictionary({{"/Font", QPDFObjectHandle::newDictionary({{"/Helv", helv}})}})},
+        {"/Contents", pdf.newStream("BT /Helv 12 Tf 72 700 Td (Name:) Tj ET BT /Helv 12 Tf 72 650 Td (Agree:) Tj ET\n")},
+    }));
+    if (rotate) page.replaceKey("/Rotate", QPDFObjectHandle::newInteger(rotate));
+    auto onOff = [&](const char *on, double w, double h) {
+        QPDFObjectHandle yes = pdf.newStream(std::string("q BT /ZaDb ") + std::to_string(int(h - 2)) + " Tf 1 2 Td (4) Tj ET Q\n");
+        yes.getDict().replaceKey("/BBox", rect(0, 0, w, h));
+        yes.getDict().replaceKey("/Resources", QPDFObjectHandle::newDictionary({{"/Font", QPDFObjectHandle::newDictionary({{"/ZaDb", zadb}})}}));
+        QPDFObjectHandle off = pdf.newStream("");
+        off.getDict().replaceKey("/BBox", rect(0, 0, w, h));
+        return QPDFObjectHandle::newDictionary({{"/N", QPDFObjectHandle::newDictionary({{on, yes}, {"/Off", off}})}});
+    };
+    // Text field "name" at (150,690)-(400,710)
+    QPDFObjectHandle text = pdf.makeIndirectObject(QPDFObjectHandle::newDictionary({
+        {"/Type", name("/Annot")}, {"/Subtype", name("/Widget")}, {"/FT", name("/Tx")}, {"/T", str("name")},
+        {"/Rect", rect(150, 690, 400, 710)}, {"/DA", str("/Helv 12 Tf 0 g")}, {"/F", QPDFObjectHandle::newInteger(4)}, {"/P", page},
+    }));
+    // Checkbox "agree" at (150,645)-(164,659)
+    QPDFObjectHandle check = pdf.makeIndirectObject(QPDFObjectHandle::newDictionary({
+        {"/Type", name("/Annot")}, {"/Subtype", name("/Widget")}, {"/FT", name("/Btn")}, {"/T", str("agree")},
+        {"/Rect", rect(150, 645, 164, 659)}, {"/V", name("/Off")}, {"/AS", name("/Off")}, {"/AP", onOff("/Yes", 14, 14)},
+        {"/MK", QPDFObjectHandle::newDictionary({{"/CA", str("4")}})}, {"/DA", str("/ZaDb 0 Tf 0 g")}, {"/F", QPDFObjectHandle::newInteger(4)}, {"/P", page},
+    }));
+    // Radio group "size": small (150,600) / large (200,600)
+    QPDFObjectHandle radio = pdf.makeIndirectObject(QPDFObjectHandle::newDictionary({{"/FT", name("/Btn")}, {"/T", str("size")}, {"/Ff", QPDFObjectHandle::newInteger(49152)}, {"/V", name("/Off")}}));
+    QPDFObjectHandle kids = QPDFObjectHandle::newArray();
+    for (auto [on, x] : {std::pair{"/Small", 150.0}, std::pair{"/Large", 200.0}}) {
+        QPDFObjectHandle kid = pdf.makeIndirectObject(QPDFObjectHandle::newDictionary({
+            {"/Type", name("/Annot")}, {"/Subtype", name("/Widget")}, {"/Parent", radio}, {"/Rect", rect(x, 600, x + 14, 614)},
+            {"/AS", name("/Off")}, {"/AP", onOff(on, 14, 14)}, {"/MK", QPDFObjectHandle::newDictionary({{"/CA", str("l")}})},
+            {"/DA", str("/ZaDb 0 Tf 0 g")}, {"/F", QPDFObjectHandle::newInteger(4)}, {"/P", page},
+        }));
+        kids.appendItem(kid);
+    }
+    radio.replaceKey("/Kids", kids);
+    // Combo "colour" at (150,550)-(300,570)
+    QPDFObjectHandle combo = pdf.makeIndirectObject(QPDFObjectHandle::newDictionary({
+        {"/Type", name("/Annot")}, {"/Subtype", name("/Widget")}, {"/FT", name("/Ch")}, {"/T", str("colour")}, {"/Ff", QPDFObjectHandle::newInteger(131072)},
+        {"/Opt", QPDFObjectHandle::newArray({str("Red"), str("Green"), str("Blue")})}, {"/Rect", rect(150, 550, 300, 570)},
+        {"/DA", str("/Helv 12 Tf 0 g")}, {"/F", QPDFObjectHandle::newInteger(4)}, {"/P", page},
+    }));
+    QPDFObjectHandle annots = QPDFObjectHandle::newArray({text, check});
+    for (int i = 0; i < kids.getArrayNItems(); ++i) annots.appendItem(kids.getArrayItem(i));
+    annots.appendItem(combo);
+    page.replaceKey("/Annots", annots);
+    QPDFPageDocumentHelper(pdf).addPage(QPDFPageObjectHelper(page), false);
+    pdf.getRoot().replaceKey("/AcroForm", QPDFObjectHandle::newDictionary({{"/Fields", QPDFObjectHandle::newArray({text, check, radio, combo})}, {"/DR", dr}, {"/DA", str("/Helv 0 Tf 0 g")}}));
+    QPDFWriter w(pdf);
+    w.setOutputMemory();
+    w.write();
+    auto buf = w.getBufferSharedPointer();
+    return QByteArray(reinterpret_cast<const char *>(buf->getBuffer()), qsizetype(buf->getSize()));
+}
