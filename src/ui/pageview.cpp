@@ -135,6 +135,7 @@ int PageView::pageAt(QPointF scenePos, QPointF *pagePos) const
 TextOverlayItem *PageView::createText(int page, qreal fontSize, Overlay::Font font)
 {
     auto *item = new TextOverlayItem(fontSize, font, m_pages.at(page));
+    item->setDefaultTextColor(m_textColor);
     item->setData(0, false);
     connect(item, &TextOverlayItem::changed, this, &PageView::modified);
     connect(item, &TextOverlayItem::editingFinished, this, &PageView::textEditingFinished);
@@ -288,6 +289,19 @@ void PageView::removeSelected()
         return;
     m_undo->push(new RemoveOverlaysCommand(selected));
     Q_EMIT modified();
+}
+
+void PageView::setTextColor(const QColor &color)
+{
+    m_textColor = color;
+    QList<TextOverlayItem *> texts;
+    for (QGraphicsItem *item : selectedOverlays())
+        if (auto *text = qgraphicsitem_cast<TextOverlayItem *>(item); text && text->defaultTextColor() != color)
+            texts.append(text);
+    if (!texts.isEmpty()) {
+        m_undo->push(new TextColorCommand(texts, color));
+        Q_EMIT modified();
+    }
 }
 
 void PageView::changeSelectedTextSize(qreal delta)

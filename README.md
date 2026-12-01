@@ -80,6 +80,7 @@ cmake --install build
 | Double-click text | Edit it again |
 | Delete | Remove the selected text or image |
 | Ctrl+] / Ctrl+[ | Bigger / smaller text (the selected box, or the next one) |
+| Edit > Text Colour | Colour of the selected text and marks, and of new ones (remembered) |
 | Ctrl+wheel, Ctrl++ / Ctrl+- | Zoom |
 | Ctrl+Z / Ctrl+Shift+Z | Undo / redo (while typing in a box: undo the typing) |
 | Esc | Stop placing / stop editing |
@@ -102,7 +103,7 @@ cmake --install build
 - [x] Keep editing a copy Kachet saved: open it and what Kachet added comes back as
       boxes you can move, edit or remove; Save writes back to that copy, and saving
       again and again doesn't make it grow
-- [ ] Text colour (black / blue)
+- [x] Text colour: black, ballpoint blue or any colour, for text, dates and marks
 - [ ] Draw a signature with the mouse or a pen tablet
 - [ ] Page thumbnails panel; render only the visible pages, for long documents
 - [ ] Drag and drop a PDF to open it; Print; Settings dialog (default text size, save name)

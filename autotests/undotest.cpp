@@ -282,6 +282,37 @@ private Q_SLOTS:
         QCOMPARE(pointerAt(date.center().x(), date.center().y()), Qt::SizeAllCursor);
     }
 
+    void textColourRecolourSelectionAndNewBoxes()
+    {
+        const QColor blue(0x1a, 0x3d, 0x9c);
+        view->armStamp(u"12/01/2026"_s, u"Add Date"_s);
+        QTest::mouseClick(view->viewport(), Qt::LeftButton, {}, at(300, 400)); // placed and selected
+        view->armMark(u"✔"_s, u"Add Check Mark"_s);
+        QTest::mouseClick(view->viewport(), Qt::LeftButton, {}, at(150, 250)); // now the mark is selected
+        QCOMPARE(view->overlays().at(0).color, QColor(Qt::black));
+
+        view->setTextColor(blue); // recolours the selected mark only
+        QCOMPARE(view->overlays().at(0).color, QColor(Qt::black)); // date
+        QCOMPARE(view->overlays().at(1).color, blue); // mark
+        QCOMPARE(undo()->undoText(), u"Change Text Colour"_s);
+        undo()->undo();
+        QCOMPARE(view->overlays().at(1).color, QColor(Qt::black));
+        undo()->redo();
+        QCOMPARE(view->overlays().at(1).color, blue);
+
+        // New boxes come out in the current colour.
+        view->armText();
+        QTest::mouseClick(view->viewport(), Qt::LeftButton, {}, at(100, 100));
+        QTest::keyClicks(view->viewport(), u"Jane"_s);
+        QTest::mouseClick(view->viewport(), Qt::LeftButton, {}, at(500, 700));
+        QCOMPARE(view->overlays().at(2).color, blue);
+
+        // Picking a colour with nothing selected adds no undo step.
+        const int steps = undo()->count();
+        view->setTextColor(Qt::black);
+        QCOMPARE(undo()->count(), steps);
+    }
+
     void closingClearsHistory()
     {
         view->armImage(signature(), "sig");

@@ -2,13 +2,14 @@
 <!-- SPDX-FileCopyrightText: 2026 David Christensen -->
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
 <!DOCTYPE gui SYSTEM "kpartgui.dtd">
-<gui name="kachet" version="2">
+<gui name="kachet" version="3">
   <MenuBar>
     <Menu name="edit">
       <Action name="remove_overlay"/>
       <Separator/>
       <Action name="text_bigger"/>
       <Action name="text_smaller"/>
+      <Action name="text_color"/>
     </Menu>
     <Menu name="insert">
       <text>&amp;Insert</text>
@@ -35,6 +36,7 @@
     <Action name="add_signature"/>
     <Action name="add_check"/>
     <Action name="add_date"/>
+    <Action name="text_color"/>
     <Separator/>
     <Action name="view_zoom_out"/>
     <Action name="view_zoom_in"/>

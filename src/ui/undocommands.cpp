@@ -122,6 +122,27 @@ void EditTextCommand::redo()
     setShown(m_item, !m_after.trimmed().isEmpty());
 }
 
+TextColorCommand::TextColorCommand(const QList<TextOverlayItem *> &items, const QColor &color)
+    : QUndoCommand(i18n("Change Text Colour"))
+    , m_items(items)
+    , m_after(color)
+{
+    for (TextOverlayItem *item : items)
+        m_before.append(item->defaultTextColor());
+}
+
+void TextColorCommand::undo()
+{
+    for (qsizetype i = 0; i < m_items.size(); ++i)
+        m_items.at(i)->setDefaultTextColor(m_before.at(i));
+}
+
+void TextColorCommand::redo()
+{
+    for (TextOverlayItem *item : std::as_const(m_items))
+        item->setDefaultTextColor(m_after);
+}
+
 TextSizeCommand::TextSizeCommand(const QList<TextOverlayItem *> &items, qreal delta)
     : QUndoCommand(delta > 0 ? i18n("Bigger Text") : i18n("Smaller Text"))
     , m_items(items)

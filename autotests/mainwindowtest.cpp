@@ -7,9 +7,11 @@
 #include "pageview.h"
 
 #include <KActionCollection>
+#include <KActionMenu>
 #include <KLocalizedString>
 
 #include <QFile>
+#include <QMenu>
 #include <QFileInfo>
 #include <QGraphicsItem>
 #include <QPainter>
@@ -133,6 +135,27 @@ private Q_SLOTS:
         QCOMPARE(r.overlays.size(), 2);
         QCOMPARE(r.overlays.at(0).rect.topLeft(), box.topLeft() + QPointF(40, 20));
         QVERIFY2(qAbs(QFileInfo(filled).size() - firstSize) < 64, "saving again shouldn't grow the file");
+    }
+
+    void textColourIsRemembered()
+    {
+        {
+            MainWindow window;
+            QCOMPARE(window.pageView()->textColor(), QColor(Qt::black));
+            auto *menu = qobject_cast<KActionMenu *>(window.actionCollection()->action(u"text_color"_s));
+            QVERIFY(menu);
+            QAction *blue = menu->menu()->actions().at(1);
+            QCOMPARE(blue->text().remove(u'&'), u"Blue"_s);
+            blue->trigger();
+            QCOMPARE(window.pageView()->textColor(), QColor(0x1a, 0x3d, 0x9c));
+            QVERIFY(blue->isChecked());
+        }
+        MainWindow again;
+        QCOMPARE(again.pageView()->textColor(), QColor(0x1a, 0x3d, 0x9c));
+        auto *menu = qobject_cast<KActionMenu *>(again.actionCollection()->action(u"text_color"_s));
+        QVERIFY(menu->menu()->actions().at(1)->isChecked());
+        menu->menu()->actions().at(0)->trigger(); // back to black for the other tests
+        QCOMPARE(again.pageView()->textColor(), QColor(Qt::black));
     }
 
     void olderCopyOpensEditable()
