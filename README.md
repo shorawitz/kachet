@@ -61,8 +61,9 @@ cmake --install build
 
 ## Using it
 
-1. **Insert > Signatures > New Signature from Image…** once: a scan or phone photo of
-   your signature (dark ink on light paper). Add your initials the same way.
+1. Once: **Insert > Signatures > Draw New Signature…** and sign with the mouse or a pen
+   tablet, or **New Signature from Image…** with a scan or phone photo of your signature
+   (dark ink on light paper). Add your initials the same way.
 2. Open the PDF. **Add Text** (Ctrl+T), click where the answer goes and type.
    **Add Check Mark** (Ctrl+K) and click a box to tick it. **Add Today's Date** (Ctrl+D)
    and click the date line. **Add Signature** (Ctrl+G), then click where it goes and drag
@@ -105,7 +106,7 @@ cmake --install build
       again and again doesn't make it grow
 - [x] Text colour: black, ballpoint blue or any colour, for text, dates and marks, or
       just the words you select while typing
-- [ ] Draw a signature with the mouse or a pen tablet
+- [x] Draw a signature with the mouse or a pen tablet (pen pressure sets the line width)
 - [ ] Page thumbnails panel; render only the visible pages, for long documents
 - [ ] Drag and drop a PDF to open it; Print; Settings dialog (default text size, save name)
 

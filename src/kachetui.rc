@@ -2,7 +2,7 @@
 <!-- SPDX-FileCopyrightText: 2026 David Christensen -->
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
 <!DOCTYPE gui SYSTEM "kpartgui.dtd">
-<gui name="kachet" version="3">
+<gui name="kachet" version="4">
   <MenuBar>
     <Menu name="edit">
       <Action name="remove_overlay"/>
@@ -26,6 +26,7 @@
         <text>Si&amp;gnatures</text>
         <ActionList name="signature_list"/>
         <Separator/>
+        <Action name="draw_signature"/>
         <Action name="import_signature"/>
       </Menu>
     </Menu>
