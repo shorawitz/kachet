@@ -110,7 +110,8 @@ cmake --install build
 - [x] Draw a signature with the mouse or a pen tablet (pen pressure sets the line width)
 - [x] Pages panel with thumbnails (showing what you added); only the pages near the
       screen are rendered, so long documents stay light
-- [ ] Drag and drop a PDF to open it; Print; Settings dialog (default text size, save name)
+- [x] Drag and drop: a PDF onto the window opens it; pictures onto a page are placed there
+- [ ] Print; Settings dialog (default text size, save name)
 
 ### Later
 - Fill a PDF's real form fields (AcroForm) as well as overlay text
