@@ -118,6 +118,7 @@ void PageView::clear()
     m_positionsAtPress.clear();
     m_editing = nullptr;
     closeFieldEditor(false);
+    m_focusedField = nullptr;
     m_fieldItems.clear();
     scene()->clear();
     m_fieldStore.clear(); // after the items that point at them are gone
@@ -583,6 +584,7 @@ void PageView::fitWidth()
 
 void PageView::mousePressEvent(QMouseEvent *event)
 {
+    setFocusedField(nullptr);
     if (m_tool != Tool::Select && event->button() == Qt::LeftButton) {
         QPointF pos;
         const int page = pageAt(mapToScene(event->position().toPoint()), &pos);
@@ -680,6 +682,71 @@ void PageView::createFields()
             m_fieldStore.push_back(std::move(field));
         }
     }
+}
+
+QList<FormFieldItem *> PageView::fieldsInTabOrder() const
+{
+    QList<FormFieldItem *> order = m_fieldItems;
+    std::stable_sort(order.begin(), order.end(), [](const FormFieldItem *a, const FormFieldItem *b) {
+        if (a->page() != b->page())
+            return a->page() < b->page();
+        // Same row if their tops are within half the shorter field's height of each other.
+        const qreal tolerance = std::min(a->boundingRect().height(), b->boundingRect().height()) / 2;
+        if (std::abs(a->pos().y() - b->pos().y()) > tolerance)
+            return a->pos().y() < b->pos().y();
+        return a->pos().x() < b->pos().x();
+    });
+    return order;
+}
+
+void PageView::setFocusedField(FormFieldItem *field)
+{
+    if (m_focusedField == field)
+        return;
+    if (m_focusedField)
+        m_focusedField->setFocusRing(false);
+    m_focusedField = field;
+    if (field)
+        field->setFocusRing(true);
+}
+
+void PageView::moveFieldFocus(bool forward)
+{
+    const QList<FormFieldItem *> order = fieldsInTabOrder();
+    if (order.isEmpty())
+        return;
+    FormFieldItem *current = m_editedField ? m_editedField : m_focusedField;
+    closeFieldEditor(true); // keep what was typed in the field being left
+    qsizetype index = current ? order.indexOf(current) : -1;
+    if (index < 0)
+        index = forward ? -1 : 0;
+    const qsizetype n = order.size();
+    FormFieldItem *next = order.at(((index + (forward ? 1 : -1)) % n + n) % n);
+    ensureVisible(next, 40, 60);
+    if (next->isTextKind()) {
+        setFocusedField(nullptr);
+        openFieldEditor(next);
+    } else {
+        setFocusedField(next);
+        setFocus();
+    }
+}
+
+bool PageView::event(QEvent *event)
+{
+    // Tab moves between the form's fields; it's caught here, before Qt uses it to move
+    // the keyboard focus to another widget.
+    if (event->type() == QEvent::KeyPress) {
+        auto *key = static_cast<QKeyEvent *>(event);
+        const bool tab = key->key() == Qt::Key_Tab || key->key() == Qt::Key_Backtab;
+        const auto *editing = qgraphicsitem_cast<TextOverlayItem *>(scene()->focusItem());
+        const bool typingOverlay = editing && editing->isEditing();
+        if (tab && !(key->modifiers() & (Qt::ControlModifier | Qt::AltModifier)) && !m_fieldItems.isEmpty() && !typingOverlay) {
+            moveFieldFocus(key->key() == Qt::Key_Tab && !(key->modifiers() & Qt::ShiftModifier));
+            return true;
+        }
+    }
+    return QGraphicsView::event(event);
 }
 
 QWidget *PageView::fieldEditor() const
@@ -901,6 +968,19 @@ void PageView::keyPressEvent(QKeyEvent *event)
     if (editingField()) {
         QGraphicsView::keyPressEvent(event); // the field editor gets every key
         return;
+    }
+    if (m_focusedField) {
+        // Space ticks a check box or picks a radio button; Space or Enter opens a choice.
+        const bool space = event->key() == Qt::Key_Space;
+        const bool enter = event->key() == Qt::Key_Return || event->key() == Qt::Key_Enter;
+        if (space || (enter && m_focusedField->kind() == FormFieldItem::Kind::Choice)) {
+            activateField(m_focusedField);
+            return;
+        }
+        if (event->key() == Qt::Key_Escape) {
+            setFocusedField(nullptr);
+            return;
+        }
     }
     auto *editing = qgraphicsitem_cast<TextOverlayItem *>(scene()->focusItem());
     const bool typing = editing && editing->textInteractionFlags() != Qt::NoTextInteraction;

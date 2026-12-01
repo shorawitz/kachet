@@ -273,6 +273,97 @@ private Q_SLOTS:
         QCOMPARE(valuesIn(window.filledPdf()).value(u"name"_s), u"Jane Example"_s);
     }
 
+    void tabOrderIsReadingOrder()
+    {
+        QStringList order;
+        for (FormFieldItem *f : view->fieldsInTabOrder())
+            order << f->field()->fullyQualifiedName() + (f->kind() == FormFieldItem::Kind::Radio ? (f->pos().x() < 180 ? u"/small"_s : u"/large"_s) : QString());
+        QCOMPARE(order, QStringList({u"name"_s, u"agree"_s, u"size/small"_s, u"size/large"_s, u"colour"_s}));
+    }
+
+    void tabbingThroughTheForm()
+    {
+        QWidget *keys = view->viewport();
+        // Tab with nothing chosen yet: the first field, its editor open.
+        QTest::keyClick(keys, Qt::Key_Tab);
+        QVERIFY(view->fieldEditor());
+        QTest::keyClicks(keys, u"Jane Example"_s);
+        // Tab on: the name is kept, the check box gets the outline.
+        QTest::keyClick(keys, Qt::Key_Tab);
+        QVERIFY(!view->fieldEditor());
+        QCOMPARE(field(u"name"_s)->value().toString(), u"Jane Example"_s);
+        QCOMPARE(view->focusedField(), field(u"agree"_s));
+        QVERIFY(field(u"agree"_s)->hasFocusRing());
+        QTest::keyClick(keys, Qt::Key_Space);
+        QCOMPARE(field(u"agree"_s)->value().toBool(), true);
+        // The radio buttons, left one first; Space picks.
+        QTest::keyClick(keys, Qt::Key_Tab);
+        QCOMPARE(view->focusedField(), field(u"size"_s, 0));
+        QVERIFY(!field(u"agree"_s)->hasFocusRing());
+        QTest::keyClick(keys, Qt::Key_Tab);
+        QCOMPARE(view->focusedField(), field(u"size"_s, 1));
+        QTest::keyClick(keys, Qt::Key_Space);
+        QCOMPARE(field(u"size"_s, 1)->value().toBool(), true);
+        // Back one, then forward past the end: round to the name again.
+        QTest::keyClick(keys, Qt::Key_Tab, Qt::ShiftModifier);
+        QCOMPARE(view->focusedField(), field(u"size"_s, 0));
+        QTest::keyClick(keys, Qt::Key_Tab);
+        QTest::keyClick(keys, Qt::Key_Tab);
+        QCOMPARE(view->focusedField(), field(u"colour"_s));
+        QTest::keyClick(keys, Qt::Key_Tab);
+        QVERIFY(view->fieldEditor());
+        QCOMPARE(qobject_cast<QLineEdit *>(view->fieldEditor())->text(), u"Jane Example"_s);
+        // Shift+Tab from an open editor goes back to the last field.
+        QTest::keyClick(keys, Qt::Key_Backtab, Qt::ShiftModifier);
+        QVERIFY(!view->fieldEditor());
+        QCOMPARE(view->focusedField(), field(u"colour"_s));
+        // Esc ends it.
+        QTest::keyClick(keys, Qt::Key_Escape);
+        QVERIFY(!view->focusedField());
+        QVERIFY(!field(u"colour"_s)->hasFocusRing());
+        // Every change was its own undo step: name, agree, Large.
+        QCOMPARE(view->undoStack()->count(), 3);
+    }
+
+    void enterOpensTheChoiceTabbedTo()
+    {
+        for (int i = 0; i < 5; ++i)
+            QTest::keyClick(view->viewport(), Qt::Key_Tab);
+        QCOMPARE(view->focusedField(), field(u"colour"_s));
+        QTimer::singleShot(50, [] {
+            QMenu *menu = qobject_cast<QMenu *>(QApplication::activePopupWidget());
+            QVERIFY(menu);
+            QTest::keyClick(menu, Qt::Key_Down);
+            QTest::keyClick(menu, Qt::Key_Down);
+            QTest::keyClick(menu, Qt::Key_Return);
+        });
+        QTest::keyClick(view->viewport(), Qt::Key_Return);
+        QCOMPARE(valuesIn(view->pdfWithFieldValues(original)).value(u"colour"_s), u"Green"_s);
+    }
+
+    void tabInsideAnAddedTextBoxStaysThere()
+    {
+        view->armText();
+        QTest::mouseClick(view->viewport(), Qt::LeftButton, {}, view->mapFromScene(field(u"name"_s)->parentItem()->mapToScene(QPointF(300, 400))));
+        QTest::keyClicks(view->viewport(), u"Note"_s);
+        QTest::keyClick(view->viewport(), Qt::Key_Tab);
+        QTest::keyClicks(view->viewport(), u"s"_s);
+        QVERIFY(!view->fieldEditor());
+        QVERIFY(!view->focusedField());
+        // No tab character (the PDF font can't show one): Tab types nothing.
+        QTest::mouseClick(view->viewport(), Qt::LeftButton, {}, view->mapFromScene(field(u"name"_s)->parentItem()->mapToScene(QPointF(400, 700))));
+        QCOMPARE(view->overlays().constFirst().text, u"Notes"_s);
+    }
+
+    void clickingElsewhereEndsTheOutline()
+    {
+        QTest::keyClick(view->viewport(), Qt::Key_Tab);
+        QTest::keyClick(view->viewport(), Qt::Key_Tab);
+        QCOMPARE(view->focusedField(), field(u"agree"_s));
+        QTest::mouseClick(view->viewport(), Qt::LeftButton, {}, view->mapFromScene(field(u"name"_s)->parentItem()->mapToScene(QPointF(400, 700))));
+        QVERIFY(!view->focusedField());
+    }
+
     void unchangedFieldsLeaveTheFileAlone()
     {
         QCOMPARE(view->pdfWithFieldValues(original), original);

@@ -62,6 +62,13 @@ public:
     QWidget *fieldEditor() const;
     // The PDF with the fields' current values written in; `original` if none changed.
     QByteArray pdfWithFieldValues(const QByteArray &original) const;
+    // Tab and Shift+Tab: the next or previous field in reading order (page by page, top
+    // to bottom, left to right). A text field opens its editor; any other gets an outline,
+    // and Space fills it in.
+    void moveFieldFocus(bool forward);
+    // The check box, radio button or choice Tab is on, if any.
+    FormFieldItem *focusedField() const { return m_focusedField; }
+    QList<FormFieldItem *> fieldsInTabOrder() const;
 
     QList<Overlay> overlays() const;
     // Puts back what a saved copy had on it, as editable boxes. Not an undo step: this is
@@ -121,6 +128,7 @@ protected:
     void dropEvent(QDropEvent *event) override;
     void resizeEvent(QResizeEvent *event) override;
     bool eventFilter(QObject *watched, QEvent *event) override;
+    bool event(QEvent *event) override;
     void keyPressEvent(QKeyEvent *event) override;
     void wheelEvent(QWheelEvent *event) override;
 
@@ -138,6 +146,7 @@ private:
     void openFieldEditor(FormFieldItem *field);
     void closeFieldEditor(bool keep);
     bool editingField() const;
+    void setFocusedField(FormFieldItem *field);
     int pageAt(QPointF scenePos, QPointF *pagePos) const;
     TextOverlayItem *createText(int page, qreal fontSize, Overlay::Font font);
     ImageOverlayItem *createImage(int page, const QImage &image, const QByteArray &key, qreal width);
@@ -156,6 +165,7 @@ private:
     bool m_fieldsChanged = false;
     QGraphicsProxyWidget *m_fieldEditor = nullptr;
     FormFieldItem *m_editedField = nullptr;
+    FormFieldItem *m_focusedField = nullptr;
     mutable QHash<int, QImage> m_thumbnailBase; // page -> rendered page, at m_thumbnailWidth
     mutable int m_thumbnailWidth = 0;
     qreal m_zoom = 1.0;

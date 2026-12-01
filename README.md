@@ -87,6 +87,7 @@ cmake --install build
 | Ctrl+] / Ctrl+[ | Bigger / smaller text (the selected box, or the next one) |
 | Edit > Text Colour | While typing: colour the selected words. Otherwise: colour the selected boxes and new ones (remembered) |
 | Ctrl+wheel, Ctrl++ / Ctrl+- | Zoom |
+| Tab / Shift+Tab | Next / previous fill-in field (Space ticks a box or picks a button; Enter opens a list) |
 | F9 | Show/hide the Pages panel (click a thumbnail to go to that page) |
 | Ctrl+Z / Ctrl+Shift+Z | Undo / redo (while typing in a box: undo the typing) |
 | Esc | Stop placing / stop editing |
@@ -121,8 +122,9 @@ cmake --install build
 - [x] Forms with their own fill-in fields: shown in blue; click to type, tick, choose a
       radio button or pick from a list; saved as the form's own values, undoable
 
+- [x] Tab / Shift+Tab between fill-in fields, in reading order; Space ticks or picks
+
 ### Later
-- Tab from one fill-in field to the next
 - Incremental save, which keeps existing digital signatures valid
 - Certificate-based digital signing (Poppler has the support)
 - Text outside Latin-1 (needs an embedded font subset)

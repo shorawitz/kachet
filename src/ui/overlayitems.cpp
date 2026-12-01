@@ -6,6 +6,7 @@
 #include <QCursor>
 #include <QFontMetricsF>
 #include <QGraphicsSceneMouseEvent>
+#include <QKeyEvent>
 #include <QPainter>
 #include <QStyleOptionGraphicsItem>
 #include <QTextCursor>
@@ -153,6 +154,20 @@ void TextOverlayItem::focusOutEvent(QFocusEvent *event)
     c.clearSelection();
     setTextCursor(c);
     Q_EMIT editingFinished(this, m_beforeEdit);
+}
+
+bool TextOverlayItem::sceneEvent(QEvent *event)
+{
+    // A tab character can't be shown in the PDF's built-in font: Tab types nothing.
+    // (QGraphicsTextItem hands Tab to its editor here, before keyPressEvent.)
+    if (event->type() == QEvent::KeyPress) {
+        const int key = static_cast<QKeyEvent *>(event)->key();
+        if (key == Qt::Key_Tab || key == Qt::Key_Backtab) {
+            event->accept();
+            return true;
+        }
+    }
+    return QGraphicsTextItem::sceneEvent(event);
 }
 
 void TextOverlayItem::mouseDoubleClickEvent(QGraphicsSceneMouseEvent *event)
