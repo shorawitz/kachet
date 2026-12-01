@@ -32,6 +32,9 @@ roadmap for what v1 still needs.
 - **What you see is what you get.** The editor draws text with Nimbus Sans and marks with
   D050000L, the Helvetica and ZapfDingbats clones PDF readers use, so the saved text lands on the same pixels
   (`autotests/wysiwygtest.cpp`). Rotated and cropped pages are handled.
+- **Real forms too.** A PDF with its own fill-in fields shows them in blue: click one to
+  fill it in, as in Okular. The values are saved into the fields themselves, and anything
+  added on top is saved as usual.
 - **KDE first.** KXmlGui menus, toolbars and shortcuts, Breeze icons, standard dialogs.
 
 ## How it works
@@ -112,8 +115,11 @@ cmake --install build
       screen are rendered, so long documents stay light
 - [ ] Drag and drop a PDF to open it; Print; Settings dialog (default text size, save name)
 
+- [x] Forms with their own fill-in fields: shown in blue; click to type, tick, choose a
+      radio button or pick from a list; saved as the form's own values, undoable
+
 ### Later
-- Fill a PDF's real form fields (AcroForm) as well as overlay text
+- Tab from one fill-in field to the next
 - Incremental save, which keeps existing digital signatures valid
 - Certificate-based digital signing (Poppler has the support)
 - Text outside Latin-1 (needs an embedded font subset)

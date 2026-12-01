@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "undocommands.h"
+#include "formfields.h"
 #include "overlayitems.h"
 
 #include <KLocalizedString>
@@ -141,6 +142,44 @@ void TextColorCommand::redo()
 {
     for (qsizetype i = 0; i < m_items.size(); ++i)
         m_items.at(i)->setContent({m_before.at(i).text, m_after, {}});
+}
+
+FieldValueCommand::FieldValueCommand(const QList<FormFieldItem *> &fields, const QVariantList &before, const QVariantList &after, const QString &text,
+                                     std::function<void(int page)> changed)
+    : QUndoCommand(text)
+    , m_fields(fields)
+    , m_before(before)
+    , m_after(after)
+    , m_changed(std::move(changed))
+{
+}
+
+void FieldValueCommand::apply(const QVariantList &values)
+{
+    QList<int> pages;
+    for (bool on : {false, true}) {
+        for (qsizetype i = 0; i < m_fields.size(); ++i) {
+            const QVariant &v = values.at(i);
+            const bool isOn = v.typeId() != QMetaType::Bool || v.toBool();
+            if (isOn != on)
+                continue;
+            m_fields.at(i)->setValue(v);
+            if (!pages.contains(m_fields.at(i)->page()))
+                pages << m_fields.at(i)->page();
+        }
+    }
+    for (int page : std::as_const(pages))
+        m_changed(page);
+}
+
+void FieldValueCommand::undo()
+{
+    apply(m_before);
+}
+
+void FieldValueCommand::redo()
+{
+    apply(m_after);
 }
 
 TextSizeCommand::TextSizeCommand(const QList<TextOverlayItem *> &items, qreal delta)

@@ -14,11 +14,15 @@
 #include <QTimer>
 
 #include <memory>
+#include <vector>
 
 namespace Poppler
 {
 class Document;
+class FormField;
 }
+class FormFieldItem;
+class QGraphicsProxyWidget;
 class ImageOverlayItem;
 class QGraphicsPixmapItem;
 class QGraphicsRectItem;
@@ -48,6 +52,16 @@ public:
     QImage thumbnail(int page, int width) const;
     // Pages that currently hold a rendered picture (the rest are blank until scrolled to).
     int renderedPageCount() const;
+
+    // The PDF's own fill-in fields (AcroForm), highlighted and clickable.
+    QList<FormFieldItem *> formFields() const { return m_fieldItems; }
+    // Starts filling a field in, as a click on it does: text opens an editor over it,
+    // a check box or radio button switches, a choice shows its list.
+    void activateField(FormFieldItem *field);
+    // The open field editor, if any (for tests).
+    QWidget *fieldEditor() const;
+    // The PDF with the fields' current values written in; `original` if none changed.
+    QByteArray pdfWithFieldValues(const QByteArray &original) const;
 
     QList<Overlay> overlays() const;
     // Puts back what a saved copy had on it, as editable boxes. Not an undo step: this is
@@ -93,6 +107,7 @@ protected:
     void mouseReleaseEvent(QMouseEvent *event) override;
     void focusInEvent(QFocusEvent *event) override;
     void resizeEvent(QResizeEvent *event) override;
+    bool eventFilter(QObject *watched, QEvent *event) override;
     void keyPressEvent(QKeyEvent *event) override;
     void wheelEvent(QWheelEvent *event) override;
 
@@ -104,6 +119,12 @@ private:
     // pages far away, so long documents stay light.
     void renderPages();
     void updateCurrentPage();
+    void createFields();
+    void changeFields(const QList<FormFieldItem *> &fields, const QVariantList &after, const QString &text);
+    void fieldChanged(int page);
+    void openFieldEditor(FormFieldItem *field);
+    void closeFieldEditor(bool keep);
+    bool editingField() const;
     int pageAt(QPointF scenePos, QPointF *pagePos) const;
     TextOverlayItem *createText(int page, qreal fontSize, Overlay::Font font);
     ImageOverlayItem *createImage(int page, const QImage &image, const QByteArray &key, qreal width);
@@ -117,6 +138,11 @@ private:
     QList<QGraphicsPixmapItem *> m_pictures; // one per page, under its overlays
     QList<qreal> m_renderedScale;            // per page: device pixels per point, 0 = none
     int m_currentPage = -1;
+    std::vector<std::unique_ptr<Poppler::FormField>> m_fieldStore; // owns what the items point at
+    QList<FormFieldItem *> m_fieldItems;
+    bool m_fieldsChanged = false;
+    QGraphicsProxyWidget *m_fieldEditor = nullptr;
+    FormFieldItem *m_editedField = nullptr;
     mutable QHash<int, QImage> m_thumbnailBase; // page -> rendered page, at m_thumbnailWidth
     mutable int m_thumbnailWidth = 0;
     qreal m_zoom = 1.0;

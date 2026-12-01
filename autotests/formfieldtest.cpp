@@ -1,0 +1,254 @@
+// SPDX-FileCopyrightText: 2026 David Christensen
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+#include "formfields.h"
+#include "formfixture.h"
+#include "overlayreader.h"
+#include "overlaywriter.h"
+#include "pageview.h"
+
+#include <KLocalizedString>
+
+#include <QApplication>
+#include <QLineEdit>
+#include <QMenu>
+#include <QTest>
+#include <QTimer>
+#include <QUndoStack>
+
+#include <poppler-form.h>
+#include <poppler-qt6.h>
+
+using namespace Qt::StringLiterals;
+
+namespace
+{
+int dark(const QImage &img, const QRectF &area)
+{
+    int n = 0;
+    const QRect r = area.toRect();
+    for (int y = r.top(); y <= r.bottom(); ++y)
+        for (int x = r.left(); x <= r.right(); ++x)
+            n += qGray(img.pixel(x, y)) < 100;
+    return n;
+}
+
+// The values a fresh Poppler reads back from saved bytes, by field name.
+QMap<QString, QString> valuesIn(const QByteArray &pdf)
+{
+    QMap<QString, QString> values;
+    auto doc = Poppler::Document::loadFromData(pdf);
+    int radio = 0;
+    for (auto &f : doc->page(0)->formFields()) {
+        if (f->type() == Poppler::FormField::FormText)
+            values[f->fullyQualifiedName()] = static_cast<Poppler::FormFieldText *>(f.get())->text();
+        else if (f->type() == Poppler::FormField::FormButton) {
+            const bool on = static_cast<Poppler::FormFieldButton *>(f.get())->state();
+            const QString key = f->fullyQualifiedName() == u"size"_s ? (radio++ ? u"size/large"_s : u"size/small"_s) : f->fullyQualifiedName();
+            values[key] = on ? u"on"_s : u"off"_s;
+        } else if (f->type() == Poppler::FormField::FormChoice) {
+            auto *c = static_cast<Poppler::FormFieldChoice *>(f.get());
+            values[f->fullyQualifiedName()] = c->currentChoices().isEmpty() ? QString() : c->choices().value(c->currentChoices().constFirst());
+        }
+    }
+    return values;
+}
+} // namespace
+
+class FormFieldTest : public QObject
+{
+    Q_OBJECT
+private:
+    std::unique_ptr<PageView> view;
+    QByteArray original;
+
+    FormFieldItem *field(const QString &name, int nth = 0) const
+    {
+        for (FormFieldItem *f : view->formFields())
+            if (f->field()->fullyQualifiedName() == name && nth-- == 0)
+                return f;
+        return nullptr;
+    }
+
+    QPoint centreOf(FormFieldItem *f) const
+    {
+        return view->mapFromScene(f->mapToScene(f->boundingRect().center()));
+    }
+
+    QImage shownPage() const
+    {
+        return Poppler::Document::loadFromData(view->pdfWithFieldValues(original))->page(0)->renderToImage(72, 72);
+    }
+
+private Q_SLOTS:
+    void initTestCase()
+    {
+        KLocalizedString::setApplicationDomain("kachet");
+    }
+
+    void init()
+    {
+        original = makeFormPdf();
+        view = std::make_unique<PageView>();
+        view->resize(800, 900);
+        view->show();
+        QVERIFY(QTest::qWaitForWindowActive(view.get()));
+        QString error;
+        QVERIFY2(view->load(original, &error), qPrintable(error));
+        view->setZoom(1.0);
+        view->setFocus();
+    }
+
+    void fieldsAreFoundWhereTheyAre()
+    {
+        QCOMPARE(view->formFields().size(), 5);
+        // The text field's /Rect is (150,690)-(400,710) on a 792 pt tall page.
+        QCOMPARE(field(u"name"_s)->kind(), FormFieldItem::Kind::Text);
+        const QRectF name = field(u"name"_s)->mapRectToParent(field(u"name"_s)->boundingRect());
+        QVERIFY(qAbs(name.left() - 150) < 0.5 && qAbs(name.top() - 82) < 0.5 && qAbs(name.width() - 250) < 0.5 && qAbs(name.height() - 20) < 0.5);
+        QCOMPARE(field(u"agree"_s)->kind(), FormFieldItem::Kind::CheckBox);
+        QCOMPARE(field(u"size"_s, 1)->kind(), FormFieldItem::Kind::Radio);
+        QCOMPARE(field(u"colour"_s)->kind(), FormFieldItem::Kind::Choice);
+    }
+
+    void onARotatedPageToo()
+    {
+        QString error;
+        QVERIFY(view->load(makeFormPdf(90), &error));
+        // Turned a quarter: the text field runs down the page at x 690-710, y 150-400.
+        const QRectF name = field(u"name"_s)->mapRectToParent(field(u"name"_s)->boundingRect());
+        QVERIFY2(qAbs(name.left() - 690) < 0.5 && qAbs(name.top() - 150) < 0.5 && qAbs(name.width() - 20) < 0.5 && qAbs(name.height() - 250) < 0.5,
+                 qPrintable(u"%1,%2 %3x%4"_s.arg(name.left()).arg(name.top()).arg(name.width()).arg(name.height())));
+    }
+
+    void typingIntoATextField()
+    {
+        FormFieldItem *name = field(u"name"_s);
+        const QRectF area = name->mapRectToParent(name->boundingRect());
+        QCOMPARE(dark(shownPage(), area), 0);
+        QTest::mouseClick(view->viewport(), Qt::LeftButton, {}, centreOf(name));
+        auto *editor = qobject_cast<QLineEdit *>(view->fieldEditor());
+        QVERIFY(editor);
+        QTest::keyClicks(view->viewport(), u"Jane Exampel"_s);
+        QTest::keyClick(view->viewport(), Qt::Key_Backspace); // Backspace edits, doesn't remove anything
+        QTest::keyClick(view->viewport(), Qt::Key_Backspace);
+        QTest::keyClicks(view->viewport(), u"le"_s);
+        QTest::keyClick(view->viewport(), Qt::Key_Return);
+        QVERIFY(!view->fieldEditor());
+        QCOMPARE(name->value().toString(), u"Jane Example"_s);
+        QCOMPARE(view->undoStack()->undoText(), u"Fill In “name”"_s);
+        QVERIFY2(dark(shownPage(), area) > 50, "Poppler should draw the new value");
+        view->undoStack()->undo();
+        QCOMPARE(name->value().toString(), QString());
+        view->undoStack()->redo();
+        QCOMPARE(valuesIn(view->pdfWithFieldValues(original)).value(u"name"_s), u"Jane Example"_s);
+    }
+
+    void escapeCancels()
+    {
+        QTest::mouseClick(view->viewport(), Qt::LeftButton, {}, centreOf(field(u"name"_s)));
+        QTest::keyClicks(view->viewport(), u"oops"_s);
+        QTest::keyClick(view->viewport(), Qt::Key_Escape);
+        QVERIFY(!view->fieldEditor());
+        QCOMPARE(field(u"name"_s)->value().toString(), QString());
+        QCOMPARE(view->undoStack()->count(), 0);
+    }
+
+    void clickingAwayKeepsWhatWasTyped()
+    {
+        QTest::mouseClick(view->viewport(), Qt::LeftButton, {}, centreOf(field(u"name"_s)));
+        QTest::keyClicks(view->viewport(), u"Jane"_s);
+        QTest::mouseClick(view->viewport(), Qt::LeftButton, {}, view->mapFromScene(field(u"name"_s)->parentItem()->mapToScene(QPointF(400, 400))));
+        QTRY_VERIFY(!view->fieldEditor());
+        QCOMPARE(field(u"name"_s)->value().toString(), u"Jane"_s);
+    }
+
+    void checkBoxAndRadioButtons()
+    {
+        FormFieldItem *agree = field(u"agree"_s);
+        QTest::mouseClick(view->viewport(), Qt::LeftButton, {}, centreOf(agree));
+        QCOMPARE(agree->value().toBool(), true);
+        QTest::mouseClick(view->viewport(), Qt::LeftButton, {}, centreOf(agree));
+        QCOMPARE(agree->value().toBool(), false);
+        view->undoStack()->undo();
+        QCOMPARE(agree->value().toBool(), true);
+
+        FormFieldItem *small = field(u"size"_s, 0);
+        FormFieldItem *large = field(u"size"_s, 1);
+        QTest::mouseClick(view->viewport(), Qt::LeftButton, {}, centreOf(large));
+        QCOMPARE(large->value().toBool(), true);
+        QCOMPARE(small->value().toBool(), false);
+        QTest::mouseClick(view->viewport(), Qt::LeftButton, {}, centreOf(small));
+        QCOMPARE(small->value().toBool(), true);
+        QCOMPARE(large->value().toBool(), false);
+        view->undoStack()->undo(); // back to Large, and only Large
+        QCOMPARE(large->value().toBool(), true);
+        QCOMPARE(small->value().toBool(), false);
+
+        const QMap<QString, QString> saved = valuesIn(view->pdfWithFieldValues(original));
+        QCOMPARE(saved.value(u"agree"_s), u"on"_s);
+        QCOMPARE(saved.value(u"size/large"_s), u"on"_s);
+        QCOMPARE(saved.value(u"size/small"_s), u"off"_s);
+    }
+
+    void dropDownChoice()
+    {
+        // Pick "Blue" from the list the click opens.
+        QTimer::singleShot(50, [] {
+            QMenu *menu = qobject_cast<QMenu *>(QApplication::activePopupWidget());
+            QVERIFY(menu);
+            QCOMPARE(menu->actions().size(), 3);
+            for (int i = 0; i < 3; ++i)
+                QTest::keyClick(menu, Qt::Key_Down);
+            QTest::keyClick(menu, Qt::Key_Return);
+        });
+        QTest::mouseClick(view->viewport(), Qt::LeftButton, {}, centreOf(field(u"colour"_s)));
+        QCOMPARE(valuesIn(view->pdfWithFieldValues(original)).value(u"colour"_s), u"Blue"_s);
+        QCOMPARE(view->undoStack()->undoText(), u"Fill In “colour”"_s);
+    }
+
+    void placingThingsOverAFieldDoesNotFillItIn()
+    {
+        view->armMark(u"✔"_s, u"Add Check Mark"_s);
+        QTest::mouseClick(view->viewport(), Qt::LeftButton, {}, centreOf(field(u"name"_s)));
+        QVERIFY(!view->fieldEditor());
+        QCOMPARE(view->overlays().size(), 1);
+        QCOMPARE(field(u"name"_s)->value().toString(), QString());
+    }
+
+    void savedWithOverlaysAndReopenedForEditing()
+    {
+        QTest::mouseClick(view->viewport(), Qt::LeftButton, {}, centreOf(field(u"name"_s)));
+        QTest::keyClicks(view->viewport(), u"Jane Example"_s);
+        QTest::keyClick(view->viewport(), Qt::Key_Return);
+        QTest::mouseClick(view->viewport(), Qt::LeftButton, {}, centreOf(field(u"agree"_s)));
+        QImage sig(300, 100, QImage::Format_ARGB32);
+        sig.fill(Qt::black);
+        view->armImage(sig, "sig");
+        QTest::mouseClick(view->viewport(), Qt::LeftButton, {}, view->mapFromScene(field(u"name"_s)->parentItem()->mapToScene(QPointF(300, 400))));
+
+        // Save the way the window does: field values first, then what was added.
+        const OverlayWriter::Result saved = OverlayWriter::write(view->pdfWithFieldValues(original), view->overlays());
+        QVERIFY2(saved.ok, qPrintable(saved.error));
+        QCOMPARE(valuesIn(saved.pdf).value(u"name"_s), u"Jane Example"_s);
+        QCOMPARE(valuesIn(saved.pdf).value(u"agree"_s), u"on"_s);
+
+        // Reopened: the signature comes back to edit, the fields keep their values.
+        const OverlayReader::Result reopened = OverlayReader::read(saved.pdf);
+        QVERIFY2(reopened.found, qPrintable(reopened.problem));
+        QCOMPARE(reopened.overlays.size(), 1);
+        QCOMPARE(valuesIn(reopened.cleanPdf).value(u"name"_s), u"Jane Example"_s);
+        QString error;
+        QVERIFY(view->load(reopened.cleanPdf, &error));
+        QCOMPARE(field(u"name"_s)->value().toString(), u"Jane Example"_s);
+        QCOMPARE(field(u"agree"_s)->value().toBool(), true);
+    }
+
+    void unchangedFieldsLeaveTheFileAlone()
+    {
+        QCOMPARE(view->pdfWithFieldValues(original), original);
+    }
+};
+
+QTEST_MAIN(FormFieldTest)
+#include "formfieldtest.moc"

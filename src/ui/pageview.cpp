@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "pageview.h"
+#include "formfields.h"
 #include "overlayitems.h"
 #include "undocommands.h"
 
@@ -18,7 +19,18 @@
 
 #include <KLocalizedString>
 
+#include <QBuffer>
+#include <QCursor>
+#include <QGraphicsProxyWidget>
+#include <QInputDialog>
+#include <QLineEdit>
+#include <QMenu>
+#include <QPlainTextEdit>
+
+#include <poppler-form.h>
 #include <poppler-qt6.h>
+
+using namespace Qt::StringLiterals;
 
 namespace
 {
@@ -83,6 +95,7 @@ bool PageView::load(const QByteArray &pdf, QString *error)
         m_renderedScale.append(0);
     }
     layoutPages();
+    createFields();
     renderPages();
     m_currentPage = -1;
     updateCurrentPage();
@@ -97,7 +110,11 @@ void PageView::clear()
     m_undo->clear();
     m_positionsAtPress.clear();
     m_editing = nullptr;
+    closeFieldEditor(false);
+    m_fieldItems.clear();
     scene()->clear();
+    m_fieldStore.clear(); // after the items that point at them are gone
+    m_fieldsChanged = false;
     m_pages.clear();
     m_pictures.clear();
     m_renderedScale.clear();
@@ -520,6 +537,250 @@ void PageView::mouseReleaseEvent(QMouseEvent *event)
         m_undo->push(new MoveOverlaysCommand(before, after));
 }
 
+void PageView::createFields()
+{
+    for (int i = 0; i < m_pages.size(); ++i) {
+        std::unique_ptr<Poppler::Page> page = m_document->page(i);
+        if (!page)
+            continue;
+        const QSizeF size = m_pages.at(i)->rect().size();
+        for (std::unique_ptr<Poppler::FormField> &field : page->formFields()) {
+            if (!field->isVisible() || field->isReadOnly())
+                continue;
+            FormFieldItem::Kind kind;
+            switch (field->type()) {
+            case Poppler::FormField::FormText: {
+                auto *text = static_cast<Poppler::FormFieldText *>(field.get());
+                if (text->textType() == Poppler::FormFieldText::FileSelect)
+                    continue;
+                kind = text->isPassword() ? FormFieldItem::Kind::Password
+                    : text->textType() == Poppler::FormFieldText::Multiline ? FormFieldItem::Kind::MultilineText
+                                                                             : FormFieldItem::Kind::Text;
+                break;
+            }
+            case Poppler::FormField::FormButton: {
+                const auto type = static_cast<Poppler::FormFieldButton *>(field.get())->buttonType();
+                if (type == Poppler::FormFieldButton::Push)
+                    continue;
+                kind = type == Poppler::FormFieldButton::Radio ? FormFieldItem::Kind::Radio : FormFieldItem::Kind::CheckBox;
+                break;
+            }
+            case Poppler::FormField::FormChoice:
+                kind = FormFieldItem::Kind::Choice;
+                break;
+            default:
+                continue; // signature fields are for digital signing
+            }
+            // Poppler gives the field's place as a fraction of the page as shown.
+            const QRectF r = field->rect().normalized();
+            const QRectF rect(r.x() * size.width(), r.y() * size.height(), r.width() * size.width(), r.height() * size.height());
+            auto *item = new FormFieldItem(field.get(), kind, i, rect, m_pages.at(i));
+            item->setZValue(-0.5); // over the page picture, under anything added
+            connect(item, &FormFieldItem::activated, this, &PageView::activateField);
+            m_fieldItems.append(item);
+            m_fieldStore.push_back(std::move(field));
+        }
+    }
+}
+
+QWidget *PageView::fieldEditor() const
+{
+    return m_fieldEditor ? m_fieldEditor->widget() : nullptr;
+}
+
+bool PageView::editingField() const
+{
+    return m_fieldEditor && scene()->focusItem() == m_fieldEditor;
+}
+
+void PageView::fieldChanged(int page)
+{
+    m_fieldsChanged = true;
+    if (page >= 0 && page < m_renderedScale.size())
+        m_renderedScale[page] = 0; // Poppler draws the new value: render the page again
+    m_thumbnailBase.remove(page);
+    renderPages();
+    Q_EMIT modified();
+}
+
+void PageView::changeFields(const QList<FormFieldItem *> &fields, const QVariantList &after, const QString &text)
+{
+    QVariantList before;
+    for (FormFieldItem *f : fields)
+        before << f->value();
+    if (before == after)
+        return;
+    m_undo->push(new FieldValueCommand(fields, before, after, text, [this](int page) {
+        fieldChanged(page);
+    }));
+}
+
+void PageView::activateField(FormFieldItem *field)
+{
+    if (!field)
+        return;
+    const QString what = i18nc("@action undo text; %1 is the field's name", "Fill In “%1”", field->name());
+    switch (field->kind()) {
+    case FormFieldItem::Kind::Text:
+    case FormFieldItem::Kind::MultilineText:
+    case FormFieldItem::Kind::Password:
+        openFieldEditor(field);
+        break;
+    case FormFieldItem::Kind::CheckBox:
+        changeFields({field}, {!field->value().toBool()}, what);
+        break;
+    case FormFieldItem::Kind::Radio: {
+        if (field->value().toBool())
+            return; // already chosen
+        // The buttons of one group share a name; choosing one switches the rest off.
+        QList<FormFieldItem *> group;
+        QVariantList after;
+        for (FormFieldItem *f : std::as_const(m_fieldItems)) {
+            if (f->kind() == FormFieldItem::Kind::Radio && f->page() == field->page() && f->field()->fullyQualifiedName() == field->field()->fullyQualifiedName()) {
+                group << f;
+                after << (f == field);
+            }
+        }
+        changeFields(group, after, what);
+        break;
+    }
+    case FormFieldItem::Kind::Choice: {
+        auto *choice = static_cast<Poppler::FormFieldChoice *>(field->field());
+        const QList<int> current = choice->currentChoices();
+        QMenu menu(this);
+        const QStringList choices = choice->choices();
+        for (int i = 0; i < choices.size(); ++i) {
+            QAction *a = menu.addAction(choices.at(i));
+            a->setCheckable(true);
+            a->setChecked(current.contains(i));
+            a->setData(i);
+        }
+        QAction *other = nullptr;
+        if (choice->isEditable()) {
+            menu.addSeparator();
+            other = menu.addAction(i18n("Other…"));
+        }
+        const QPoint at = mapToGlobal(mapFromScene(field->mapToScene(field->boundingRect().bottomLeft())));
+        QAction *picked = menu.exec(at);
+        if (!picked)
+            return;
+        if (picked == other) {
+            bool ok = false;
+            const QString text = QInputDialog::getText(this, field->name(), i18n("Value:"), QLineEdit::Normal, choice->editChoice(), &ok);
+            if (ok)
+                changeFields({field}, {QVariant(QVariantList{QVariantList(), text})}, what);
+        } else {
+            // Wrapped in a QVariant on purpose: {list} would copy the list instead of
+            // making a one-value list holding it.
+            changeFields({field}, {QVariant(QVariantList{QVariant(QVariantList{picked->data()}), QString()})}, what);
+        }
+        break;
+    }
+    }
+}
+
+void PageView::openFieldEditor(FormFieldItem *field)
+{
+    closeFieldEditor(true);
+    const QSizeF size = field->boundingRect().size();
+    const QString text = field->value().toString();
+    QWidget *editor;
+    if (field->kind() == FormFieldItem::Kind::MultilineText) {
+        auto *edit = new QPlainTextEdit;
+        edit->setPlainText(text);
+        edit->moveCursor(QTextCursor::End);
+        edit->setFrameShape(QFrame::NoFrame);
+        QFont f = edit->font();
+        f.setPixelSize(10);
+        edit->setFont(f);
+        editor = edit;
+    } else {
+        auto *edit = new QLineEdit(text);
+        edit->setFrame(false);
+        if (field->kind() == FormFieldItem::Kind::Password)
+            edit->setEchoMode(QLineEdit::Password);
+        const int max = static_cast<Poppler::FormFieldText *>(field->field())->maximumLength();
+        if (max > 0)
+            edit->setMaxLength(max);
+        // Text about as tall as the field allows, the way form fields auto-size.
+        QFont f = edit->font();
+        f.setPixelSize(std::clamp(int(size.height() * 0.62), 6, 14));
+        edit->setFont(f);
+        edit->setTextMargins(1, 0, 1, 0);
+        connect(edit, &QLineEdit::returnPressed, this, [this] {
+            closeFieldEditor(true);
+        });
+        editor = edit;
+    }
+    editor->setStyleSheet(u"QLineEdit, QPlainTextEdit { background: white; border: 1px solid #3daee9; }"_s);
+    editor->installEventFilter(this);
+    m_editedField = field;
+    m_fieldEditor = new QGraphicsProxyWidget(m_pages.at(field->page()));
+    m_fieldEditor->setWidget(editor);
+    m_fieldEditor->setGeometry(QRectF(field->pos(), size));
+    m_fieldEditor->setZValue(10);
+    m_fieldEditor->setFocus(Qt::MouseFocusReason);
+    editor->setFocus(Qt::MouseFocusReason);
+}
+
+void PageView::closeFieldEditor(bool keep)
+{
+    if (!m_fieldEditor)
+        return;
+    QGraphicsProxyWidget *proxy = std::exchange(m_fieldEditor, nullptr);
+    FormFieldItem *field = std::exchange(m_editedField, nullptr);
+    QWidget *editor = proxy->widget();
+    editor->removeEventFilter(this);
+    QString text;
+    if (auto *line = qobject_cast<QLineEdit *>(editor))
+        text = line->text();
+    else if (auto *plain = qobject_cast<QPlainTextEdit *>(editor))
+        text = plain->toPlainText();
+    proxy->hide();
+    proxy->deleteLater();
+    if (keep && field && text != field->value().toString())
+        changeFields({field}, {text}, i18nc("@action undo text; %1 is the field's name", "Fill In “%1”", field->name()));
+    setFocus();
+}
+
+bool PageView::eventFilter(QObject *watched, QEvent *event)
+{
+    if (m_fieldEditor && watched == m_fieldEditor->widget()) {
+        if (event->type() == QEvent::KeyPress) {
+            auto *key = static_cast<QKeyEvent *>(event);
+            if (key->key() == Qt::Key_Escape) {
+                closeFieldEditor(false);
+                return true;
+            }
+            if ((key->key() == Qt::Key_Return || key->key() == Qt::Key_Enter) && (key->modifiers() & Qt::ControlModifier)) {
+                closeFieldEditor(true);
+                return true;
+            }
+        } else if (event->type() == QEvent::FocusOut) {
+            const auto reason = static_cast<QFocusEvent *>(event)->reason();
+            // A menu or another window for a moment: keep editing.
+            if (reason != Qt::PopupFocusReason && reason != Qt::ActiveWindowFocusReason)
+                QTimer::singleShot(0, this, [this] {
+                    closeFieldEditor(true);
+                });
+        }
+    }
+    return QGraphicsView::eventFilter(watched, event);
+}
+
+QByteArray PageView::pdfWithFieldValues(const QByteArray &original) const
+{
+    if (!m_fieldsChanged || !m_document)
+        return original;
+    QByteArray out;
+    QBuffer buffer(&out);
+    buffer.open(QIODevice::WriteOnly);
+    std::unique_ptr<Poppler::PDFConverter> converter = m_document->pdfConverter();
+    converter->setOutputDevice(&buffer);
+    converter->setPDFOptions(Poppler::PDFConverter::WithChanges);
+    return converter->convert() ? out : QByteArray();
+}
+
 void PageView::resizeEvent(QResizeEvent *event)
 {
     QGraphicsView::resizeEvent(event);
@@ -538,6 +799,10 @@ void PageView::focusInEvent(QFocusEvent *event)
 
 void PageView::keyPressEvent(QKeyEvent *event)
 {
+    if (editingField()) {
+        QGraphicsView::keyPressEvent(event); // the field editor gets every key
+        return;
+    }
     auto *editing = qgraphicsitem_cast<TextOverlayItem *>(scene()->focusItem());
     const bool typing = editing && editing->textInteractionFlags() != Qt::NoTextInteraction;
     if (!typing && (event->key() == Qt::Key_Delete || event->key() == Qt::Key_Backspace)) {
