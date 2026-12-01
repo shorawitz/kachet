@@ -2,11 +2,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "mainwindow.h"
+#include "overlayreader.h"
+#include "overlaywriter.h"
 #include "pageview.h"
 
 #include <KActionCollection>
 #include <KLocalizedString>
 
+#include <QFile>
+#include <QFileInfo>
 #include <QGraphicsItem>
 #include <QPainter>
 #include <QPdfWriter>
@@ -66,6 +70,66 @@ private Q_SLOTS:
         QTest::keySequence(view->viewport(), QKeySequence::Undo);
         QCOMPARE(view->overlays().size(), 0);
         QVERIFY(window.actionCollection()->action(u"edit_redo"_s)->isEnabled());
+    }
+
+    void savedCopyOpensEditableAndSavesBackToItself()
+    {
+        QTemporaryDir dir;
+        const QString form = dir.filePath(u"form.pdf"_s);
+        {
+            QPdfWriter writer(form);
+            QPainter p(&writer);
+            p.drawText(QPointF(100, 100), u"Name:"_s);
+        }
+        QFile f(form);
+        QVERIFY(f.open(QIODevice::ReadOnly));
+        Overlay name;
+        name.text = u"Jane"_s;
+        name.rect = QRectF(150, 60, 100, 14);
+        Overlay tick;
+        tick.text = u"✔"_s;
+        tick.font = Overlay::Font::ZapfDingbats;
+        tick.rect = QRectF(72, 98, 10, 12);
+        const QString filled = dir.filePath(u"form-filled.pdf"_s);
+        {
+            QFile out(filled);
+            QVERIFY(out.open(QIODevice::WriteOnly));
+            out.write(OverlayWriter::write(f.readAll(), {name, tick}).pdf);
+        }
+        const qint64 firstSize = QFileInfo(filled).size();
+
+        MainWindow window;
+        window.show();
+        QVERIFY(QTest::qWaitForWindowActive(&window));
+        QVERIFY(window.openFile(filled));
+        PageView *view = window.pageView();
+        QCOMPARE(view->overlays().size(), 2);
+        QCOMPARE(view->overlays().at(0).text, u"Jane"_s);
+        QCOMPARE(view->overlays().at(1).font, Overlay::Font::ZapfDingbats);
+        QVERIFY(!window.isWindowModified());
+        QCOMPARE(view->undoStack()->count(), 0);
+
+        // Move the name and save: no dialog, it goes back into the same file.
+        const QGraphicsItem *page = view->scene()->items(Qt::AscendingOrder).constFirst();
+        auto at = [&](qreal x, qreal y) { return view->mapFromScene(page->mapToScene(QPointF(x, y))); };
+        const QRectF box = view->overlays().at(0).rect;
+        QTest::mousePress(view->viewport(), Qt::LeftButton, {}, at(box.center().x(), box.center().y()));
+        QTest::mouseMove(view->viewport(), at(box.center().x() + 20, box.center().y() + 10));
+        QTest::mouseMove(view->viewport(), at(box.center().x() + 40, box.center().y() + 20));
+        QTest::mouseRelease(view->viewport(), Qt::LeftButton, {}, at(box.center().x() + 40, box.center().y() + 20));
+        QVERIFY(window.isWindowModified());
+        window.actionCollection()->action(u"file_save"_s)->trigger();
+        QVERIFY(!window.isWindowModified());
+        QVERIFY(!QFileInfo::exists(dir.filePath(u"form-filled-filled.pdf"_s)));
+
+        // Reopen: the moved name, still editable, and the file hasn't grown.
+        QFile again(filled);
+        QVERIFY(again.open(QIODevice::ReadOnly));
+        const OverlayReader::Result r = OverlayReader::read(again.readAll());
+        QVERIFY2(r.found, qPrintable(r.problem));
+        QCOMPARE(r.overlays.size(), 2);
+        QCOMPARE(r.overlays.at(0).rect.topLeft(), box.topLeft() + QPointF(40, 20));
+        QVERIFY2(qAbs(QFileInfo(filled).size() - firstSize) < 64, "saving again shouldn't grow the file");
     }
 };
 

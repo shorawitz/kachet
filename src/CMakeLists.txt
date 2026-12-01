@@ -6,7 +6,9 @@ add_library(kachetcore STATIC
     core/overlay.h
     core/datestamp.cpp core/datestamp.h
     core/pagegeometry.cpp core/pagegeometry.h
+    core/overlayreader.cpp core/overlayreader.h
     core/overlaywriter.cpp core/overlaywriter.h
+    core/qpdfbytes.h
     core/pdfinspector.cpp core/pdfinspector.h
     core/signaturelibrary.cpp core/signaturelibrary.h
 )

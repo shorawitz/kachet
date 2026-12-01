@@ -25,6 +25,10 @@ roadmap for what v1 still needs.
 - **The blank form is safe.** Save writes a copy (`form-filled.pdf`), and your original
   is left alone unless you save over it. Each save writes the original plus what you
   added, so saving twice never stacks copies.
+- **A saved copy stays editable.** Kachet leaves a small record in the copy of what it
+  added (pointing at the streams and images already there, so nothing is stored twice).
+  Open the copy again and those boxes come back, ready to move or change. If another
+  program has edited those pages since, Kachet leaves the file as it is and says so.
 - **What you see is what you get.** The editor draws text with Nimbus Sans and marks with
   D050000L, the Helvetica and ZapfDingbats clones PDF readers use, so the saved text lands on the same pixels
   (`autotests/wysiwygtest.cpp`). Rotated and cropped pages are handled.
@@ -35,7 +39,8 @@ roadmap for what v1 still needs.
 | Piece | Library | Job |
 |---|---|---|
 | `src/ui/pageview` | Poppler-Qt6 | Draws the pages; the overlays are items on top, positioned in PDF points |
-| `src/core/overlaywriter` | qpdf | Adds one content stream per page with the text (`Tj`, Helvetica) and images (`Do`), wrapped in `q…Q`, and saves with object streams |
+| `src/core/overlaywriter` | qpdf | Adds one content stream per page with the text (`Tj`, Helvetica) and images (`Do`), wrapped in `q…Q`, records what it added under `/KachetOverlays` in the catalog, and saves with object streams |
+| `src/core/overlayreader` | qpdf | Opens a saved copy: checks the record still matches the pages, takes Kachet's streams back out, and returns the blank pages plus the overlays |
 | `src/core/pagegeometry` | — | Maps a box on the page as shown to the page's own coordinates (`/Rotate`, CropBox) |
 | `src/core/signaturelibrary` | — | Turns a scan or phone photo into a small transparent PNG in `~/.local/share/kachet/signatures` |
 | `src/core/pdfinspector` | qpdf | Spots digitally signed PDFs and PDFs that have real form fields |
@@ -94,8 +99,9 @@ cmake --install build
 - [x] ✔ and ✘ marks for check boxes (ZapfDingbats, also built in: still no embedded font)
 - [x] Today's date in one click, in the format you pick (12/01/2026, December 1, 2026
       or 2026-12-01, following your locale's order)
-- [ ] Keep editing a copy Kachet saved: store what was added in the file's own
-      marked content (`/Kachet BMC`) so it can be lifted back off as editable boxes
+- [x] Keep editing a copy Kachet saved: open it and what Kachet added comes back as
+      boxes you can move, edit or remove; Save writes back to that copy, and saving
+      again and again doesn't make it grow
 - [ ] Text colour (black / blue)
 - [ ] Draw a signature with the mouse or a pen tablet
 - [ ] Page thumbnails panel; render only the visible pages, for long documents
