@@ -120,9 +120,9 @@ const QRegularExpression &textLine()
     static const QRegularExpression re(u"^q %1 %1 %1 %1 %1 %1 cm BT /(\\S+) %1 Tf %1 TL %1 %1 %1 rg 0 %1 Td (.*) ET Q$"_s.arg(Num));
     return re;
 }
-const QRegularExpression &shownText()
+const QRegularExpression &textToken()
 {
-    static const QRegularExpression re(u"<([0-9a-fA-F]*)> Tj"_s);
+    static const QRegularExpression re(u"<([0-9a-fA-F]*)> Tj|T\\*|%1 %1 %1 rg"_s.arg(u"(-?[0-9.]+)"_s));
     return re;
 }
 
@@ -200,10 +200,25 @@ OverlayReader::Result readUnrecorded(QPDF &pdf)
                 const qreal leading = m.captured(9).toDouble();
                 o.color = QColor::fromRgbF(float(m.captured(10).toDouble()), float(m.captured(11).toDouble()), float(m.captured(12).toDouble()));
                 const qreal firstBaseline = m.captured(13).toDouble(); // above the box's bottom
-                QStringList text;
-                for (auto it = shownText().globalMatch(m.captured(14)); it.hasNext();) {
-                    const QByteArray bytes = QByteArray::fromHex(it.next().captured(1).toLatin1());
-                    text << (o.font == Overlay::Font::ZapfDingbats ? OverlayWriter::decodeDingbats(bytes) : OverlayWriter::decodeWinAnsi(bytes));
+                // The rest is lines separated by T*, each one or more "<hex> Tj" runs, with a
+                // colour change ("r g b rg") before any run in a different colour.
+                QStringList text{QString()};
+                QColor current = o.color;
+                int offset = 0;
+                for (auto it = textToken().globalMatch(m.captured(14)); it.hasNext();) {
+                    const QRegularExpressionMatch t = it.next();
+                    if (t.captured(0) == u"T*"_s) {
+                        offset += int(text.last().size()) + 1;
+                        text.append(QString());
+                    } else if (!t.captured(2).isEmpty()) {
+                        current = QColor::fromRgbF(float(t.captured(2).toDouble()), float(t.captured(3).toDouble()), float(t.captured(4).toDouble()));
+                    } else {
+                        const QByteArray bytes = QByteArray::fromHex(t.captured(1).toLatin1());
+                        const QString run = o.font == Overlay::Font::ZapfDingbats ? OverlayWriter::decodeDingbats(bytes) : OverlayWriter::decodeWinAnsi(bytes);
+                        if (current != o.color && !run.isEmpty())
+                            o.spans.append({offset + int(text.last().size()), int(run.size()), current});
+                        text.last() += run;
+                    }
                 }
                 if (text.isEmpty() || o.fontSize <= 0)
                     return fail(int(p));
@@ -326,6 +341,11 @@ OverlayReader::Result OverlayReader::read(const QByteArray &bytes)
                 overlay.ascent = o.value(u"ascent"_s).toDouble(overlay.ascent);
                 overlay.lineHeight = o.value(u"lineHeight"_s).toDouble(overlay.lineHeight);
                 overlay.color = QColor(o.value(u"color"_s).toString(u"#000000"_s));
+                for (const QJsonValue &span : o.value(u"spans"_s).toArray()) {
+                    const QJsonArray a = span.toArray();
+                    if (a.size() == 3 && a.at(1).toInt() > 0)
+                        overlay.spans.append({a.at(0).toInt(), a.at(1).toInt(), QColor(a.at(2).toString())});
+                }
             }
             result.overlays.append(overlay);
         }

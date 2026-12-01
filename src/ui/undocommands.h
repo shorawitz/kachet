@@ -11,6 +11,8 @@
 #include <QString>
 #include <QUndoCommand>
 
+#include "overlayitems.h"
+
 class QGraphicsItem;
 class ImageOverlayItem;
 class TextOverlayItem;
@@ -72,31 +74,33 @@ private:
     bool m_skipRedo = true;
 };
 
-// Typing in an existing box; a box edited down to nothing is hidden, as if removed.
+// Typing or colouring words in an existing box; a box edited down to nothing is hidden,
+// as if removed.
 class EditTextCommand : public QUndoCommand
 {
 public:
-    EditTextCommand(TextOverlayItem *item, const QString &before);
+    EditTextCommand(TextOverlayItem *item, const TextOverlayItem::Content &before);
     void undo() override;
     void redo() override;
 
 private:
     TextOverlayItem *m_item;
-    QString m_before;
-    QString m_after;
+    TextOverlayItem::Content m_before;
+    TextOverlayItem::Content m_after;
     bool m_skipRedo = true;
 };
 
 class TextColorCommand : public QUndoCommand
 {
 public:
+    // The whole box takes the colour, including words coloured separately before.
     TextColorCommand(const QList<TextOverlayItem *> &items, const QColor &color);
     void undo() override;
     void redo() override;
 
 private:
     QList<TextOverlayItem *> m_items;
-    QList<QColor> m_before;
+    QList<TextOverlayItem::Content> m_before;
     QColor m_after;
 };
 

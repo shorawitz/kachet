@@ -8,8 +8,11 @@
 
 #include <KActionCollection>
 #include <KActionMenu>
+#include <KConfigGroup>
 #include <KLocalizedString>
+#include <KSharedConfig>
 
+#include <QApplication>
 #include <QFile>
 #include <QMenu>
 #include <QFileInfo>
@@ -34,6 +37,9 @@ private Q_SLOTS:
     {
         QStandardPaths::setTestModeEnabled(true);
         KLocalizedString::setApplicationDomain("kachet");
+        // Start from the defaults, whatever an earlier run left in the test config.
+        KSharedConfig::openConfig()->group(u"General"_s).deleteEntry("TextColor");
+        KSharedConfig::openConfig()->sync();
     }
 
     void ctrlZWhileTypingUndoesTheTyping()
@@ -135,6 +141,54 @@ private Q_SLOTS:
         QCOMPARE(r.overlays.size(), 2);
         QCOMPARE(r.overlays.at(0).rect.topLeft(), box.topLeft() + QPointF(40, 20));
         QVERIFY2(qAbs(QFileInfo(filled).size() - firstSize) < 64, "saving again shouldn't grow the file");
+    }
+
+    void colourOneWordFromTheRealMenu()
+    {
+        QTemporaryDir dir;
+        const QString path = dir.filePath(u"form.pdf"_s);
+        {
+            QPdfWriter writer(path);
+            QPainter p(&writer);
+        }
+        MainWindow window;
+        window.show();
+        QVERIFY(QTest::qWaitForWindowActive(&window));
+        QVERIFY(window.openFile(path));
+        PageView *view = window.pageView();
+        const QGraphicsItem *page = view->scene()->items(Qt::AscendingOrder).constFirst();
+        auto at = [&](qreal x, qreal y) { return view->mapFromScene(page->mapToScene(QPointF(x, y))); };
+
+        view->armText();
+        QTest::mouseClick(view->viewport(), Qt::LeftButton, {}, at(100, 100));
+        QTest::keyClicks(view->viewport(), u"Jane Doe"_s);
+        QTest::keyClick(view->viewport(), Qt::Key_Home);
+        for (int i = 0; i < 4; ++i)
+            QTest::keyClick(view->viewport(), Qt::Key_Right, Qt::ShiftModifier); // select "Jane"
+
+        // Open Text Colour's menu for real and pick Blue with the keyboard.
+        auto *colour = qobject_cast<KActionMenu *>(window.actionCollection()->action(u"text_color"_s));
+        QMenu *menu = colour->menu();
+        menu->popup(window.mapToGlobal(QPoint(200, 60)));
+        QVERIFY(QTest::qWaitForWindowExposed(menu));
+        QTest::keyClick(menu, Qt::Key_Down);
+        QTest::keyClick(menu, Qt::Key_Down);
+        QTest::keyClick(menu, Qt::Key_Return);
+        QTRY_VERIFY(!menu->isVisible());
+
+        const QColor blue(0x1a, 0x3d, 0x9c);
+        QList<Overlay> shown = view->overlays();
+        QCOMPARE(shown.size(), 1);
+        QCOMPARE(shown.at(0).text, u"Jane Doe"_s);
+        QCOMPARE(shown.at(0).color, QColor(Qt::black));
+        QCOMPARE(shown.at(0).spans, QList<ColorSpan>({{0, 4, blue}}));
+
+        // Still typing, selection intact: typing replaces "Jane" (in blue).
+        QTest::keyClicks(view->viewport(), u"Ann"_s);
+        QCOMPARE(view->overlays().at(0).text, u"Ann Doe"_s);
+        QCOMPARE(view->overlays().at(0).spans, QList<ColorSpan>({{0, 3, blue}}));
+
+        colour->menu()->actions().at(0)->trigger(); // back to black for the other tests
     }
 
     void textColourIsRemembered()

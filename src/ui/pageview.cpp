@@ -83,6 +83,7 @@ void PageView::clear()
     // Commands point at items in the scene; drop them first.
     m_undo->clear();
     m_positionsAtPress.clear();
+    m_editing = nullptr;
     scene()->clear();
     m_pages.clear();
     m_document.reset();
@@ -138,6 +139,9 @@ TextOverlayItem *PageView::createText(int page, qreal fontSize, Overlay::Font fo
     item->setDefaultTextColor(m_textColor);
     item->setData(0, false);
     connect(item, &TextOverlayItem::changed, this, &PageView::modified);
+    connect(item, &TextOverlayItem::editingStarted, this, [this](TextOverlayItem *editing) {
+        m_editing = editing;
+    });
     connect(item, &TextOverlayItem::editingFinished, this, &PageView::textEditingFinished);
     return item;
 }
@@ -178,8 +182,7 @@ void PageView::restoreOverlays(const QList<Overlay> &overlays)
             createImage(o.page, o.image, o.imageKey, o.rect.width())->setPos(o.rect.topLeft());
         } else {
             TextOverlayItem *item = createText(o.page, o.fontSize, o.font);
-            item->setPlainText(o.text);
-            item->setDefaultTextColor(o.color);
+            item->setContent({o.text, o.color, o.spans});
             // Line the first baseline up with where the saved text's sits, whatever
             // metrics the box was saved with.
             const qreal baseline = o.rect.top() + o.fontSize * o.ascent;
@@ -188,12 +191,14 @@ void PageView::restoreOverlays(const QList<Overlay> &overlays)
     }
 }
 
-void PageView::textEditingFinished(TextOverlayItem *item, const QString &before)
+void PageView::textEditingFinished(TextOverlayItem *item, const TextOverlayItem::Content &before)
 {
+    if (m_editing == item)
+        m_editing = nullptr;
     const bool isNew = item->data(0).toBool();
-    const QString after = item->toPlainText();
+    const TextOverlayItem::Content after = item->content();
     if (isNew) {
-        if (after.trimmed().isEmpty()) {
+        if (after.text.trimmed().isEmpty()) {
             // Placed and left empty: never part of the document, nothing to undo.
             // Hide it now so no selection or drag in progress can pick it up.
             item->setSelected(false);
@@ -294,6 +299,13 @@ void PageView::removeSelected()
 void PageView::setTextColor(const QColor &color)
 {
     m_textColor = color;
+    // Typing in a box: colour the selected words (or what comes next). The change is
+    // part of the typing, and undoes with it.
+    if (m_editing && m_editing->isEditing() && m_editing->isVisible()) {
+        if (!m_editing->isMark())
+            m_editing->colorSelection(color);
+        return;
+    }
     QList<TextOverlayItem *> texts;
     for (QGraphicsItem *item : selectedOverlays())
         if (auto *text = qgraphicsitem_cast<TextOverlayItem *>(item); text && text->defaultTextColor() != color)
@@ -400,6 +412,15 @@ void PageView::mouseReleaseEvent(QMouseEvent *event)
     m_positionsAtPress.clear();
     if (!before.isEmpty())
         m_undo->push(new MoveOverlaysCommand(before, after));
+}
+
+void PageView::focusInEvent(QFocusEvent *event)
+{
+    QGraphicsView::focusInEvent(event);
+    // Back from a menu or the colour dialog while typing in a box: the scene doesn't hand
+    // the keyboard back to the box by itself, so do it, selection and all.
+    if (m_editing && m_editing->isEditing() && scene()->focusItem() != m_editing)
+        m_editing->setFocus(event->reason());
 }
 
 void PageView::keyPressEvent(QKeyEvent *event)
