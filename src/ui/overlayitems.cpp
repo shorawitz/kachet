@@ -49,6 +49,9 @@ TextOverlayItem::TextOverlayItem(qreal fontSize, Overlay::Font font, QGraphicsIt
     setDefaultTextColor(Qt::black);
     setFlags(ItemIsMovable | ItemIsSelectable | ItemIsFocusable | ItemSendsGeometryChanges);
     setScale(m_fontSize / BaseSize);
+    // Four-way arrow: the box can be dragged. While typing, an I-beam instead.
+    setCursor(Qt::SizeAllCursor);
+    setAcceptHoverEvents(true);
     connect(document(), &QTextDocument::contentsChanged, this, &TextOverlayItem::changed);
 }
 
@@ -63,6 +66,7 @@ void TextOverlayItem::startEditing()
 {
     m_textBeforeEdit = toPlainText();
     setTextInteractionFlags(Qt::TextEditorInteraction);
+    setCursor(Qt::IBeamCursor);
     setFocus(Qt::MouseFocusReason);
     QTextCursor c = textCursor();
     c.movePosition(QTextCursor::End);
@@ -91,6 +95,7 @@ void TextOverlayItem::focusOutEvent(QFocusEvent *event)
     if (!isEditing())
         return;
     setTextInteractionFlags(Qt::NoTextInteraction);
+    setCursor(Qt::SizeAllCursor);
     QTextCursor c = textCursor();
     c.clearSelection();
     setTextCursor(c);
