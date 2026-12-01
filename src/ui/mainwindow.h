@@ -26,6 +26,8 @@ public:
 
     bool openFile(const QString &path);
     PageView *pageView() const { return m_view; }
+    // What Save As offers: the opened file's name with the copy suffix (or the copy itself).
+    QString suggestedSavePath() const;
 
 protected:
     bool queryClose() override;
@@ -50,7 +52,11 @@ private:
     void updateActions();
 
     void addDate();
+    // From the Text Colour menu: recolours the selection (or selected words) too.
     void setTextColor(const QColor &color);
+    void showTextColor(const QColor &color); // the menu's swatch and tick
+    void showSettings();
+    void applySettings();
     void addSignature();
     void importSignature();
     void drawSignature();

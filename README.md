@@ -87,6 +87,7 @@ cmake --install build
 | F9 | Show/hide the Pages panel (click a thumbnail to go to that page) |
 | Ctrl+Z / Ctrl+Shift+Z | Undo / redo (while typing in a box: undo the typing) |
 | Esc | Stop placing / stop editing |
+| Ctrl+Shift+, | Settings |
 
 ## Roadmap
 

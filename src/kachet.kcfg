@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-FileCopyrightText: 2026 David Christensen
+     SPDX-License-Identifier: GPL-3.0-or-later -->
+<kcfg xmlns="http://www.kde.org/standards/kcfg/1.0"
+      xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+      xsi:schemaLocation="http://www.kde.org/standards/kcfg/1.0 http://www.kde.org/standards/kcfg/1.0/kcfg.xsd">
+    <kcfgfile name="kachetrc"/>
+
+    <!-- TextColor and DateFormat keep the keys the menus used before this file existed. -->
+    <group name="General">
+        <entry name="TextSize" type="Double">
+            <label>Size of new text, in points</label>
+            <default>11</default>
+            <min>4</min>
+            <max>72</max>
+        </entry>
+        <entry name="TextColor" type="Color">
+            <label>Colour of new text, dates and marks</label>
+            <default>#000000</default>
+        </entry>
+        <entry name="DateFormat" type="Int">
+            <label>Date style: 0 numeric, 1 long, 2 ISO</label>
+            <default>0</default>
+            <min>0</min>
+            <max>2</max>
+        </entry>
+    </group>
+
+    <group name="Signatures">
+        <entry name="SignatureWidth" type="Double">
+            <label>Width of a signature when first placed, in inches</label>
+            <default>2</default>
+            <min>0.5</min>
+            <max>6</max>
+        </entry>
+    </group>
+
+    <group name="Saving">
+        <entry name="CopySuffix" type="String">
+            <label>Added to the name of a filled-in copy</label>
+            <default>-filled</default>
+        </entry>
+    </group>
+</kcfg>

@@ -1,0 +1,4 @@
+File=kachet.kcfg
+ClassName=KachetSettings
+Singleton=true
+Mutators=true

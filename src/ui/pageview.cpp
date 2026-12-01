@@ -31,7 +31,6 @@ using namespace Qt::StringLiterals;
 namespace
 {
 constexpr qreal PageGap = 16.0;
-constexpr qreal SignatureWidth = 144.0; // 2 inches
 // Nothing on a form needs more than ~300 dpi at 4 inches wide.
 constexpr int MaxImageWidth = 1200;
 }
@@ -283,7 +282,7 @@ TextOverlayItem *PageView::addText(int page, QPointF pos, Overlay::Font font)
 
 ImageOverlayItem *PageView::addImage(int page, QPointF centre)
 {
-    ImageOverlayItem *item = createImage(page, m_armedImage, m_armedKey, SignatureWidth);
+    ImageOverlayItem *item = createImage(page, m_armedImage, m_armedKey, m_signatureWidth);
     item->setPos(centre - item->boundingRect().center());
     m_undo->push(new AddOverlayCommand(item, i18n("Add Image"), true));
     return item;
@@ -294,7 +293,7 @@ void PageView::placeImage(int page, QPointF centre, const QImage &image, const Q
     if (page < 0 || page >= m_pages.size() || image.isNull())
         return;
     scene()->clearSelection();
-    ImageOverlayItem *item = createImage(page, image, key, SignatureWidth);
+    ImageOverlayItem *item = createImage(page, image, key, m_signatureWidth);
     item->setPos(centre - item->boundingRect().center());
     item->setSelected(true);
     m_undo->push(new AddOverlayCommand(item, i18n("Add Image"), true));

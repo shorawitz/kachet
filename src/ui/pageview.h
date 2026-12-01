@@ -72,10 +72,16 @@ public:
     void removeSelected();
     void changeSelectedTextSize(qreal delta);
     qreal textSize() const { return m_textSize; }
+    // Size of the next text box (Settings, or Ctrl+] / Ctrl+[ with nothing selected).
+    void setTextSize(qreal size) { m_textSize = qBound(4.0, size, 72.0); }
+    // Width of a signature or picture when first placed, in points.
+    void setSignatureWidth(qreal width) { m_signatureWidth = qBound(36.0, width, 432.0); }
     // Recolours the selected text, dates and marks (one undo step), and is the colour
     // new ones get either way.
     void setTextColor(const QColor &color);
     QColor textColor() const { return m_textColor; }
+    // Only the colour of new text, dates and marks; nothing on the page changes.
+    void setNewTextColor(const QColor &color) { m_textColor = color; }
 
     qreal zoom() const { return m_zoom; }
     void setZoom(qreal zoom);
@@ -128,6 +134,7 @@ private:
     mutable int m_thumbnailWidth = 0;
     qreal m_zoom = 1.0;
     qreal m_textSize = 11.0;
+    qreal m_signatureWidth = 144.0; // 2 inches
     QColor m_textColor = Qt::black;
     QPointer<TextOverlayItem> m_editing; // the box being typed in, if any
     Tool m_tool = Tool::Select;
