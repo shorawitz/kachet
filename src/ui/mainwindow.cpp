@@ -27,6 +27,8 @@
 #include <QColorDialog>
 #include <QCryptographicHash>
 #include <QDockWidget>
+#include <QDragEnterEvent>
+#include <QMimeData>
 #include <QPainter>
 #include <QPrintDialog>
 #include <QPrintPreviewDialog>
@@ -118,6 +120,11 @@ MainWindow::MainWindow(QWidget *parent)
         setModified(true);
         updateActions();
     });
+    connect(m_view, &PageView::pdfDropped, this, [this](const QString &path) {
+        openFile(path);
+    });
+    // A PDF dropped on the toolbar, the Pages panel or the empty window opens too.
+    setAcceptDrops(true);
     connect(m_view, &PageView::zoomChanged, this, [this](qreal zoom) {
         m_zoomLabel->setText(i18nc("@info:status zoom level", "%1%", qRound(zoom * 100)));
     });
@@ -340,6 +347,28 @@ bool MainWindow::openFile(const QString &path)
     updateTitle();
     updateActions();
     return true;
+}
+
+void MainWindow::dragEnterEvent(QDragEnterEvent *event)
+{
+    for (const QUrl &url : event->mimeData()->urls()) {
+        if (url.isLocalFile() && url.toLocalFile().endsWith(u".pdf"_s, Qt::CaseInsensitive)) {
+            event->acceptProposedAction();
+            return;
+        }
+    }
+    event->ignore();
+}
+
+void MainWindow::dropEvent(QDropEvent *event)
+{
+    for (const QUrl &url : event->mimeData()->urls()) {
+        if (url.isLocalFile() && url.toLocalFile().endsWith(u".pdf"_s, Qt::CaseInsensitive)) {
+            event->acceptProposedAction();
+            openFile(url.toLocalFile());
+            return;
+        }
+    }
 }
 
 void MainWindow::open()
