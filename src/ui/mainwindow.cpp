@@ -27,6 +27,7 @@
 #include <QScrollBar>
 #include <QStatusBar>
 #include <QTimer>
+#include <QUndoStack>
 #include <QVBoxLayout>
 
 using namespace Qt::StringLiterals;
@@ -92,6 +93,25 @@ void MainWindow::setupActions()
     KStandardAction::saveAs(this, &MainWindow::saveAs, ac);
     KStandardAction::close(this, &MainWindow::closeDocument, ac);
     KStandardAction::quit(this, &QWidget::close, ac);
+    QUndoStack *undo = m_view->undoStack();
+    QAction *undoAction = KStandardAction::undo(undo, &QUndoStack::undo, ac);
+    QAction *redoAction = KStandardAction::redo(undo, &QUndoStack::redo, ac);
+    undoAction->setEnabled(false);
+    redoAction->setEnabled(false);
+    connect(undo, &QUndoStack::canUndoChanged, undoAction, &QAction::setEnabled);
+    connect(undo, &QUndoStack::canRedoChanged, redoAction, &QAction::setEnabled);
+    // "Undo Move", "Redo Add Signature": say what will happen.
+    connect(undo, &QUndoStack::undoTextChanged, undoAction, [undoAction](const QString &what) {
+        undoAction->setText(what.isEmpty() ? i18n("&Undo") : i18nc("@action %1 is what gets undone", "&Undo %1", what));
+    });
+    connect(undo, &QUndoStack::redoTextChanged, redoAction, [redoAction](const QString &what) {
+        redoAction->setText(what.isEmpty() ? i18n("Re&do") : i18nc("@action %1 is what gets redone", "Re&do %1", what));
+    });
+    // Undoing back to the last save means nothing is left to save.
+    connect(undo, &QUndoStack::cleanChanged, this, [this](bool clean) {
+        if (clean)
+            setModified(false);
+    });
     KStandardAction::zoomIn(m_view, &PageView::zoomIn, ac);
     KStandardAction::zoomOut(m_view, &PageView::zoomOut, ac);
     KStandardAction::fitToWidth(m_view, &PageView::fitWidth, ac);
@@ -236,6 +256,7 @@ bool MainWindow::writeTo(const QString &path)
         return false;
     }
     setModified(false);
+    m_view->undoStack()->setClean();
     const KFormat format;
     statusBar()->showMessage(i18n("Saved %1: %2 (the original is %3)",
                                   QFileInfo(path).fileName(),

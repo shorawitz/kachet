@@ -3,6 +3,7 @@
 
 #include "pageview.h"
 #include "overlayitems.h"
+#include "undocommands.h"
 
 #include <QGraphicsDropShadowEffect>
 #include <QGraphicsPixmapItem>
@@ -10,7 +11,10 @@
 #include <QGraphicsScene>
 #include <QKeyEvent>
 #include <QScrollBar>
+#include <QUndoStack>
 #include <QWheelEvent>
+
+#include <KLocalizedString>
 
 #include <poppler-qt6.h>
 
@@ -22,6 +26,7 @@ constexpr qreal SignatureWidth = 144.0; // 2 inches
 
 PageView::PageView(QWidget *parent)
     : QGraphicsView(parent)
+    , m_undo(new QUndoStack(this))
 {
     setScene(new QGraphicsScene(this));
     setBackgroundBrush(palette().color(QPalette::Window).darker(108));
@@ -75,6 +80,9 @@ bool PageView::load(const QByteArray &pdf, QString *error)
 void PageView::clear()
 {
     disarm();
+    // Commands point at items in the scene; drop them first.
+    m_undo->clear();
+    m_positionsAtPress.clear();
     scene()->clear();
     m_pages.clear();
     m_document.reset();
@@ -129,12 +137,52 @@ TextOverlayItem *PageView::addText(int page, QPointF pos)
     auto *item = new TextOverlayItem(m_textSize, m_pages.at(page));
     // Put the click on the first line's middle, which is where people aim.
     item->setPos(pos - QPointF(0, m_textSize * 0.6));
+    item->setData(0, true); // new: goes on the undo stack once something is typed
     connect(item, &TextOverlayItem::changed, this, &PageView::modified);
-    connect(item, &TextOverlayItem::emptied, this, [this](TextOverlayItem *empty) {
-        empty->deleteLater();
-        Q_EMIT modified();
-    });
+    connect(item, &TextOverlayItem::editingFinished, this, &PageView::textEditingFinished);
     return item;
+}
+
+ImageOverlayItem *PageView::addImage(int page, QPointF centre)
+{
+    auto *item = new ImageOverlayItem(m_armedImage, m_armedKey, SignatureWidth, m_pages.at(page));
+    item->setPos(centre - item->boundingRect().center());
+    connect(item, &ImageOverlayItem::changed, this, &PageView::modified);
+    connect(item, &ImageOverlayItem::resized, this, [this](ImageOverlayItem *resized, const QSizeF &before) {
+        m_undo->push(new ResizeImageCommand(resized, before));
+    });
+    m_undo->push(new AddOverlayCommand(item, i18n("Add Image"), true));
+    return item;
+}
+
+void PageView::textEditingFinished(TextOverlayItem *item, const QString &before)
+{
+    const bool isNew = item->data(0).toBool();
+    const QString after = item->toPlainText();
+    if (isNew) {
+        if (after.trimmed().isEmpty()) {
+            // Placed and left empty: never part of the document, nothing to undo.
+            // Hide it now so no selection or drag in progress can pick it up.
+            item->setSelected(false);
+            item->setVisible(false);
+            item->deleteLater();
+        } else {
+            item->setData(0, false);
+            m_undo->push(new AddOverlayCommand(item, i18n("Add Text"), true));
+        }
+    } else if (after != before) {
+        m_undo->push(new EditTextCommand(item, before));
+    }
+    Q_EMIT modified();
+}
+
+QList<QGraphicsItem *> PageView::selectedOverlays() const
+{
+    QList<QGraphicsItem *> list;
+    for (QGraphicsItem *item : scene()->selectedItems())
+        if (item->isVisible() && (item->type() == TextOverlayItem::Type || item->type() == ImageOverlayItem::Type))
+            list.append(item);
+    return list;
 }
 
 QList<Overlay> PageView::overlays() const
@@ -143,6 +191,8 @@ QList<Overlay> PageView::overlays() const
     for (QGraphicsRectItem *page : m_pages) {
         const int index = page->data(0).toInt();
         for (QGraphicsItem *child : page->childItems()) {
+            if (!child->isVisible())
+                continue; // removed, kept for undo
             if (auto *text = qgraphicsitem_cast<TextOverlayItem *>(child)) {
                 if (!text->toPlainText().trimmed().isEmpty())
                     list.append(text->toOverlay(index));
@@ -183,29 +233,25 @@ void PageView::disarm()
 
 void PageView::removeSelected()
 {
-    const QList<QGraphicsItem *> selected = scene()->selectedItems();
-    for (QGraphicsItem *item : selected) {
-        if (item->type() == TextOverlayItem::Type || item->type() == ImageOverlayItem::Type) {
-            scene()->removeItem(item);
-            delete item;
-        }
-    }
-    if (!selected.isEmpty())
-        Q_EMIT modified();
+    const QList<QGraphicsItem *> selected = selectedOverlays();
+    if (selected.isEmpty())
+        return;
+    m_undo->push(new RemoveOverlaysCommand(selected));
+    Q_EMIT modified();
 }
 
 void PageView::changeSelectedTextSize(qreal delta)
 {
-    bool any = false;
-    for (QGraphicsItem *item : scene()->selectedItems()) {
-        if (auto *text = qgraphicsitem_cast<TextOverlayItem *>(item)) {
-            text->setFontSize(text->fontSize() + delta);
-            m_textSize = text->fontSize();
-            any = true;
-        }
-    }
-    if (!any)
+    QList<TextOverlayItem *> texts;
+    for (QGraphicsItem *item : selectedOverlays())
+        if (auto *text = qgraphicsitem_cast<TextOverlayItem *>(item))
+            texts.append(text);
+    if (texts.isEmpty()) {
         m_textSize = qBound(4.0, m_textSize + delta, 72.0);
+        return;
+    }
+    m_undo->push(new TextSizeCommand(texts, delta));
+    m_textSize = texts.constFirst()->fontSize();
 }
 
 void PageView::setZoom(qreal zoom)
@@ -249,11 +295,7 @@ void PageView::mousePressEvent(QMouseEvent *event)
                 item->setSelected(true);
                 item->startEditing();
             } else {
-                auto *item = new ImageOverlayItem(m_armedImage, m_armedKey, SignatureWidth, m_pages.at(page));
-                // Centre the signature on the click.
-                item->setPos(pos - item->boundingRect().center());
-                item->setSelected(true);
-                connect(item, &ImageOverlayItem::changed, this, &PageView::modified);
+                addImage(page, pos)->setSelected(true); // centred on the click
             }
             disarm();
             Q_EMIT modified();
@@ -264,6 +306,27 @@ void PageView::mousePressEvent(QMouseEvent *event)
     if (event->button() == Qt::RightButton || event->button() == Qt::LeftButton)
         disarm();
     QGraphicsView::mousePressEvent(event);
+    // Remember where the selection started, so a drag becomes one undoable move.
+    m_positionsAtPress.clear();
+    if (event->button() == Qt::LeftButton)
+        for (QGraphicsItem *item : selectedOverlays())
+            m_positionsAtPress.insert(item, item->pos());
+}
+
+void PageView::mouseReleaseEvent(QMouseEvent *event)
+{
+    QGraphicsView::mouseReleaseEvent(event);
+    QHash<QGraphicsItem *, QPointF> before;
+    QHash<QGraphicsItem *, QPointF> after;
+    for (auto it = m_positionsAtPress.constBegin(); it != m_positionsAtPress.constEnd(); ++it) {
+        if (it.key()->pos() != it.value()) {
+            before.insert(it.key(), it.value());
+            after.insert(it.key(), it.key()->pos());
+        }
+    }
+    m_positionsAtPress.clear();
+    if (!before.isEmpty())
+        m_undo->push(new MoveOverlaysCommand(before, after));
 }
 
 void PageView::keyPressEvent(QKeyEvent *event)

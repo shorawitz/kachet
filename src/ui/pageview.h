@@ -6,6 +6,7 @@
 #include "overlay.h"
 
 #include <QGraphicsView>
+#include <QHash>
 #include <QList>
 #include <QTimer>
 
@@ -15,7 +16,9 @@ namespace Poppler
 {
 class Document;
 }
+class ImageOverlayItem;
 class QGraphicsRectItem;
+class QUndoStack;
 class TextOverlayItem;
 
 // Shows the PDF's pages one under the other, with the user's overlays on top.
@@ -39,6 +42,9 @@ public:
     void armImage(const QImage &image, const QByteArray &key);
     void disarm();
 
+    // Every change to the overlays goes through this stack.
+    QUndoStack *undoStack() const { return m_undo; }
+
     void removeSelected();
     void changeSelectedTextSize(qreal delta);
     qreal textSize() const { return m_textSize; }
@@ -55,6 +61,7 @@ Q_SIGNALS:
 
 protected:
     void mousePressEvent(QMouseEvent *event) override;
+    void mouseReleaseEvent(QMouseEvent *event) override;
     void keyPressEvent(QKeyEvent *event) override;
     void wheelEvent(QWheelEvent *event) override;
 
@@ -65,6 +72,9 @@ private:
     void renderPages();
     int pageAt(QPointF scenePos, QPointF *pagePos) const;
     TextOverlayItem *addText(int page, QPointF pos);
+    ImageOverlayItem *addImage(int page, QPointF centre);
+    void textEditingFinished(TextOverlayItem *item, const QString &before);
+    QList<QGraphicsItem *> selectedOverlays() const;
 
     std::unique_ptr<Poppler::Document> m_document;
     QList<QGraphicsRectItem *> m_pages;
@@ -74,4 +84,6 @@ private:
     QImage m_armedImage;
     QByteArray m_armedKey;
     QTimer m_renderTimer;
+    QUndoStack *m_undo;
+    QHash<QGraphicsItem *, QPointF> m_positionsAtPress;
 };

@@ -72,6 +72,7 @@ cmake --install build
 | Delete | Remove the selected text or image |
 | Ctrl+] / Ctrl+[ | Bigger / smaller text (the selected box, or the next one) |
 | Ctrl+wheel, Ctrl++ / Ctrl+- | Zoom |
+| Ctrl+Z / Ctrl+Shift+Z | Undo / redo (while typing in a box: undo the typing) |
 | Esc | Stop placing / stop editing |
 
 ## Roadmap
@@ -85,7 +86,7 @@ cmake --install build
 - [x] Correct placement on rotated and cropped pages
 - [x] Warnings for digitally signed PDFs (saving breaks their signatures) and for PDFs
       with real fill-in fields
-- [ ] Undo / redo
+- [x] Undo / redo for everything you add, move, resize, retype or remove
 - [ ] ✓ and ✗ marks for check boxes, and a one-click "today's date"
       (ZapfDingbats is built in too, so still no embedded font)
 - [ ] Keep editing a copy Kachet saved: store what was added in the file's own

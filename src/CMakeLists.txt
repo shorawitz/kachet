@@ -19,6 +19,7 @@ add_library(kachetui STATIC
     ui/mainwindow.cpp ui/mainwindow.h
     ui/pageview.cpp ui/pageview.h
     ui/overlayitems.cpp ui/overlayitems.h
+    ui/undocommands.cpp ui/undocommands.h
 )
 target_include_directories(kachetui PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/ui)
 target_link_libraries(kachetui PUBLIC

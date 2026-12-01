@@ -1,0 +1,213 @@
+// SPDX-FileCopyrightText: 2026 David Christensen
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+// Drives the page view with real mouse and key events and checks that every change
+// can be undone and redone.
+
+#include "overlayitems.h"
+#include "pageview.h"
+
+#include <KLocalizedString>
+
+#include <QBuffer>
+#include <QPainter>
+#include <QPdfWriter>
+#include <QTest>
+#include <QUndoStack>
+
+using namespace Qt::StringLiterals;
+
+namespace
+{
+QByteArray blankLetter()
+{
+    QByteArray bytes;
+    QBuffer buffer(&bytes);
+    buffer.open(QIODevice::WriteOnly);
+    QPdfWriter writer(&buffer);
+    writer.setPageSize(QPageSize(QPageSize::Letter));
+    QPainter p(&writer);
+    p.end();
+    return bytes;
+}
+
+QImage signature()
+{
+    QImage img(300, 100, QImage::Format_ARGB32);
+    img.fill(Qt::black);
+    return img;
+}
+} // namespace
+
+class UndoTest : public QObject
+{
+    Q_OBJECT
+private:
+    std::unique_ptr<PageView> view;
+
+    // A point on page 1, in points from its top left, as a viewport position.
+    QPoint at(qreal x, qreal y) const
+    {
+        const QGraphicsItem *page = view->scene()->items(Qt::AscendingOrder).constFirst();
+        return view->mapFromScene(page->mapToScene(QPointF(x, y)));
+    }
+
+    void drag(QPoint from, QPoint to)
+    {
+        QTest::mousePress(view->viewport(), Qt::LeftButton, {}, from);
+        QTest::mouseMove(view->viewport(), (from + to) / 2);
+        QTest::mouseMove(view->viewport(), to);
+        QTest::mouseRelease(view->viewport(), Qt::LeftButton, {}, to);
+    }
+
+    QUndoStack *undo() const { return view->undoStack(); }
+
+private Q_SLOTS:
+    void initTestCase()
+    {
+        KLocalizedString::setApplicationDomain("kachet");
+    }
+
+    void init()
+    {
+        view = std::make_unique<PageView>();
+        view->resize(800, 900);
+        view->show();
+        QVERIFY(QTest::qWaitForWindowExposed(view.get()));
+        QString error;
+        QVERIFY2(view->load(blankLetter(), &error), qPrintable(error));
+        view->setZoom(1.0);
+        view->activateWindow();
+        view->setFocus();
+    }
+
+    void placeSignatureUndoRedo()
+    {
+        view->armImage(signature(), "sig");
+        QTest::mouseClick(view->viewport(), Qt::LeftButton, {}, at(200, 300));
+        QCOMPARE(view->overlays().size(), 1);
+        QCOMPARE(undo()->count(), 1);
+        undo()->undo();
+        QCOMPARE(view->overlays().size(), 0);
+        undo()->redo();
+        QCOMPARE(view->overlays().size(), 1);
+    }
+
+    void dragIsOneUndoableMove()
+    {
+        view->armImage(signature(), "sig");
+        QTest::mouseClick(view->viewport(), Qt::LeftButton, {}, at(200, 300));
+        const QRectF start = view->overlays().constFirst().rect;
+        drag(at(200, 300), at(260, 340));
+        const QRectF moved = view->overlays().constFirst().rect;
+        QVERIFY2(moved.topLeft() != start.topLeft(), "the drag should move the signature");
+        QCOMPARE(undo()->count(), 2);
+        QCOMPARE(undo()->undoText(), u"Move"_s);
+        undo()->undo();
+        QCOMPARE(view->overlays().constFirst().rect, start);
+        undo()->redo();
+        QCOMPARE(view->overlays().constFirst().rect, moved);
+    }
+
+    void resizeFromCorner()
+    {
+        view->armImage(signature(), "sig");
+        QTest::mouseClick(view->viewport(), Qt::LeftButton, {}, at(200, 300));
+        const QRectF start = view->overlays().constFirst().rect; // 144 x 48, selected
+        drag(at(start.right() - 2, start.bottom() - 2), at(start.right() + 70, start.bottom() + 20));
+        const QRectF bigger = view->overlays().constFirst().rect;
+        QVERIFY2(bigger.width() > start.width() + 50, "the corner drag should resize");
+        QCOMPARE(bigger.topLeft(), start.topLeft());
+        QCOMPARE(undo()->undoText(), u"Resize"_s);
+        undo()->undo();
+        QCOMPARE(view->overlays().constFirst().rect, start);
+    }
+
+    void typedTextUndoesAsOneStep()
+    {
+        view->armText();
+        QTest::mouseClick(view->viewport(), Qt::LeftButton, {}, at(100, 100));
+        QTest::keyClicks(view->viewport(), u"Jane"_s);
+        QCOMPARE(undo()->count(), 0); // still typing
+        QTest::mouseClick(view->viewport(), Qt::LeftButton, {}, at(400, 600)); // click away
+        QCOMPARE(view->overlays().size(), 1);
+        QCOMPARE(view->overlays().constFirst().text, u"Jane"_s);
+        QCOMPARE(undo()->count(), 1);
+        QCOMPARE(undo()->undoText(), u"Add Text"_s);
+        undo()->undo();
+        QCOMPARE(view->overlays().size(), 0);
+        undo()->redo();
+        QCOMPARE(view->overlays().constFirst().text, u"Jane"_s);
+    }
+
+    void emptyTextBoxLeavesNoUndoStep()
+    {
+        view->armText();
+        QTest::mouseClick(view->viewport(), Qt::LeftButton, {}, at(100, 100));
+        QTest::mouseClick(view->viewport(), Qt::LeftButton, {}, at(400, 600));
+        QCOMPARE(view->overlays().size(), 0);
+        QCOMPARE(undo()->count(), 0);
+    }
+
+    void editingTextIsUndoable()
+    {
+        view->armText();
+        QTest::mouseClick(view->viewport(), Qt::LeftButton, {}, at(100, 100));
+        QTest::keyClicks(view->viewport(), u"Jane"_s);
+        QTest::mouseClick(view->viewport(), Qt::LeftButton, {}, at(400, 600));
+        // Double-click to edit again, add a surname.
+        const QRectF box = view->overlays().constFirst().rect;
+        const QPoint centre = at(box.center().x(), box.center().y());
+        QTest::mouseDClick(view->viewport(), Qt::LeftButton, {}, centre);
+        QTest::mouseRelease(view->viewport(), Qt::LeftButton, {}, centre); // a real double-click ends with a release
+        QTest::keyClick(view->viewport(), Qt::Key_End);
+        QTest::keyClicks(view->viewport(), u" Doe"_s);
+        QTest::mouseClick(view->viewport(), Qt::LeftButton, {}, at(400, 600));
+        QCOMPARE(view->overlays().constFirst().text, u"Jane Doe"_s);
+        QCOMPARE(undo()->undoText(), u"Edit Text"_s);
+        undo()->undo();
+        QCOMPARE(view->overlays().constFirst().text, u"Jane"_s);
+        undo()->redo();
+        QCOMPARE(view->overlays().constFirst().text, u"Jane Doe"_s);
+    }
+
+    void removeAndUndo()
+    {
+        view->armImage(signature(), "sig");
+        QTest::mouseClick(view->viewport(), Qt::LeftButton, {}, at(200, 300));
+        QTest::keyClick(view->viewport(), Qt::Key_Delete);
+        QCOMPARE(view->overlays().size(), 0);
+        undo()->undo();
+        QCOMPARE(view->overlays().size(), 1);
+        undo()->redo();
+        QCOMPARE(view->overlays().size(), 0);
+    }
+
+    void textSizeStepsMerge()
+    {
+        view->armText();
+        QTest::mouseClick(view->viewport(), Qt::LeftButton, {}, at(100, 100));
+        QTest::keyClicks(view->viewport(), u"Big"_s);
+        QTest::mouseClick(view->viewport(), Qt::LeftButton, {}, at(400, 600));
+        const QRectF box = view->overlays().constFirst().rect;
+        QTest::mouseClick(view->viewport(), Qt::LeftButton, {}, at(box.center().x(), box.center().y())); // select
+        view->changeSelectedTextSize(1);
+        view->changeSelectedTextSize(1);
+        view->changeSelectedTextSize(1);
+        QCOMPARE(view->overlays().constFirst().fontSize, 14.0);
+        QCOMPARE(undo()->count(), 2); // add text + one merged size change
+        undo()->undo();
+        QCOMPARE(view->overlays().constFirst().fontSize, 11.0);
+    }
+
+    void closingClearsHistory()
+    {
+        view->armImage(signature(), "sig");
+        QTest::mouseClick(view->viewport(), Qt::LeftButton, {}, at(200, 300));
+        view->clear();
+        QCOMPARE(undo()->count(), 0);
+    }
+};
+
+QTEST_MAIN(UndoTest)
+#include "undotest.moc"
