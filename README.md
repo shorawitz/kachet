@@ -83,6 +83,7 @@ cmake --install build
 | Ctrl+] / Ctrl+[ | Bigger / smaller text (the selected box, or the next one) |
 | Edit > Text Colour | While typing: colour the selected words. Otherwise: colour the selected boxes and new ones (remembered) |
 | Ctrl+wheel, Ctrl++ / Ctrl+- | Zoom |
+| F9 | Show/hide the Pages panel (click a thumbnail to go to that page) |
 | Ctrl+Z / Ctrl+Shift+Z | Undo / redo (while typing in a box: undo the typing) |
 | Esc | Stop placing / stop editing |
 
@@ -107,7 +108,8 @@ cmake --install build
 - [x] Text colour: black, ballpoint blue or any colour, for text, dates and marks, or
       just the words you select while typing
 - [x] Draw a signature with the mouse or a pen tablet (pen pressure sets the line width)
-- [ ] Page thumbnails panel; render only the visible pages, for long documents
+- [x] Pages panel with thumbnails (showing what you added); only the pages near the
+      screen are rendered, so long documents stay light
 - [ ] Drag and drop a PDF to open it; Print; Settings dialog (default text size, save name)
 
 ### Later

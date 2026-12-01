@@ -10,7 +10,9 @@
 #include <QGraphicsRectItem>
 #include <QGraphicsScene>
 #include <QKeyEvent>
+#include <QPainter>
 #include <QScrollBar>
+#include <QStyleOptionGraphicsItem>
 #include <QUndoStack>
 #include <QWheelEvent>
 
@@ -38,6 +40,11 @@ PageView::PageView(QWidget *parent)
     m_renderTimer.setSingleShot(true);
     m_renderTimer.setInterval(120);
     connect(&m_renderTimer, &QTimer::timeout, this, &PageView::renderPages);
+    connect(verticalScrollBar(), &QScrollBar::valueChanged, this, [this] {
+        updateCurrentPage();
+        if (!m_renderTimer.isActive())
+            m_renderTimer.start(40);
+    });
 }
 
 PageView::~PageView() = default;
@@ -70,10 +77,16 @@ bool PageView::load(const QByteArray &pdf, QString *error)
         scene()->addItem(item);
         auto *pixmap = new QGraphicsPixmapItem(item);
         pixmap->setTransformationMode(Qt::SmoothTransformation);
+        pixmap->setZValue(-1);
         m_pages.append(item);
+        m_pictures.append(pixmap);
+        m_renderedScale.append(0);
     }
     layoutPages();
     renderPages();
+    m_currentPage = -1;
+    updateCurrentPage();
+    Q_EMIT pagesChanged();
     return true;
 }
 
@@ -86,7 +99,12 @@ void PageView::clear()
     m_editing = nullptr;
     scene()->clear();
     m_pages.clear();
+    m_pictures.clear();
+    m_renderedScale.clear();
+    m_thumbnailBase.clear();
     m_document.reset();
+    m_currentPage = -1;
+    Q_EMIT pagesChanged();
 }
 
 void PageView::layoutPages()
@@ -106,18 +124,106 @@ void PageView::renderPages()
 {
     if (!m_document)
         return;
-    const qreal dpr = devicePixelRatioF();
-    const qreal dpi = 72.0 * m_zoom * dpr;
-    for (QGraphicsRectItem *item : std::as_const(m_pages)) {
-        std::unique_ptr<Poppler::Page> page = m_document->page(item->data(0).toInt());
-        if (!page)
-            continue;
-        const QImage image = page->renderToImage(dpi, dpi);
-        auto *pixmap = static_cast<QGraphicsPixmapItem *>(item->childItems().constFirst());
-        pixmap->setPixmap(QPixmap::fromImage(image));
-        pixmap->setScale(1.0 / (m_zoom * dpr));
-        pixmap->setZValue(-1);
+    const qreal scale = m_zoom * devicePixelRatioF();
+    const QRectF shown = mapToScene(viewport()->rect()).boundingRect();
+    const qreal screen = shown.height();
+    const QRectF near = shown.adjusted(0, -screen, 0, screen);       // render these
+    const QRectF far = shown.adjusted(0, -3 * screen, 0, 3 * screen); // keep these
+    for (qsizetype i = 0; i < m_pages.size(); ++i) {
+        const QRectF area = m_pages.at(i)->sceneBoundingRect();
+        QGraphicsPixmapItem *picture = m_pictures.at(i);
+        if (area.intersects(near)) {
+            if (qFuzzyCompare(m_renderedScale.at(i), scale))
+                continue;
+            std::unique_ptr<Poppler::Page> page = m_document->page(int(i));
+            if (!page)
+                continue;
+            picture->setPixmap(QPixmap::fromImage(page->renderToImage(72.0 * scale, 72.0 * scale)));
+            picture->setScale(1.0 / scale);
+            m_renderedScale[i] = scale;
+        } else if (!area.intersects(far) && m_renderedScale.at(i) > 0) {
+            picture->setPixmap(QPixmap());
+            m_renderedScale[i] = 0;
+        }
     }
+}
+
+int PageView::renderedPageCount() const
+{
+    return int(std::count_if(m_renderedScale.cbegin(), m_renderedScale.cend(), [](qreal s) {
+        return s > 0;
+    }));
+}
+
+QSizeF PageView::pageSize(int page) const
+{
+    return page >= 0 && page < m_pages.size() ? m_pages.at(page)->rect().size() : QSizeF();
+}
+
+void PageView::updateCurrentPage()
+{
+    if (m_pages.isEmpty())
+        return;
+    // The page under a point a third of the way down the window; between pages, the next.
+    const QPointF probe = mapToScene(QPoint(viewport()->width() / 2, viewport()->height() / 3));
+    int page = int(m_pages.size()) - 1;
+    for (qsizetype i = 0; i < m_pages.size(); ++i) {
+        if (probe.y() < m_pages.at(i)->sceneBoundingRect().bottom()) {
+            page = int(i);
+            break;
+        }
+    }
+    if (page != m_currentPage) {
+        m_currentPage = page;
+        Q_EMIT currentPageChanged(page);
+    }
+}
+
+void PageView::goToPage(int page)
+{
+    if (page < 0 || page >= m_pages.size())
+        return;
+    // Put the page's top edge (and a little of the gap above it) at the top of the window.
+    const QPoint top = mapFromScene(m_pages.at(page)->scenePos() - QPointF(0, PageGap / 2));
+    verticalScrollBar()->setValue(verticalScrollBar()->value() + top.y());
+    renderPages();
+    if (page != m_currentPage) {
+        m_currentPage = page;
+        Q_EMIT currentPageChanged(page);
+    }
+}
+
+QImage PageView::thumbnail(int page, int width) const
+{
+    if (!m_document || page < 0 || page >= m_pages.size() || width <= 0)
+        return {};
+    if (width != m_thumbnailWidth) {
+        m_thumbnailBase.clear();
+        m_thumbnailWidth = width;
+    }
+    const QRectF area = m_pages.at(page)->rect();
+    const qreal scale = width / area.width();
+    QImage base = m_thumbnailBase.value(page);
+    if (base.isNull()) {
+        std::unique_ptr<Poppler::Page> p = m_document->page(page);
+        if (!p)
+            return {};
+        base = p->renderToImage(72.0 * scale, 72.0 * scale).convertToFormat(QImage::Format_ARGB32_Premultiplied);
+        m_thumbnailBase.insert(page, base);
+    }
+
+    // What was added, painted straight from the items with no selection or focus shown.
+    QImage image = base.copy();
+    QPainter painter(&image);
+    painter.setRenderHints(QPainter::Antialiasing | QPainter::SmoothPixmapTransform | QPainter::TextAntialiasing);
+    const QStyleOptionGraphicsItem plain;
+    for (QGraphicsItem *child : m_pages.at(page)->childItems()) {
+        if (!child->isVisible() || (child->type() != TextOverlayItem::Type && child->type() != ImageOverlayItem::Type))
+            continue;
+        painter.setTransform(child->itemTransform(m_pages.at(page)) * QTransform::fromScale(scale, scale));
+        child->paint(&painter, &plain, nullptr);
+    }
+    return image;
 }
 
 int PageView::pageAt(QPointF scenePos, QPointF *pagePos) const
@@ -337,7 +443,7 @@ void PageView::setZoom(qreal zoom)
         return;
     m_zoom = zoom;
     setTransform(QTransform::fromScale(m_zoom, m_zoom));
-    m_renderTimer.start();
+    m_renderTimer.start(120);
     Q_EMIT zoomChanged(m_zoom);
 }
 
@@ -412,6 +518,13 @@ void PageView::mouseReleaseEvent(QMouseEvent *event)
     m_positionsAtPress.clear();
     if (!before.isEmpty())
         m_undo->push(new MoveOverlaysCommand(before, after));
+}
+
+void PageView::resizeEvent(QResizeEvent *event)
+{
+    QGraphicsView::resizeEvent(event);
+    updateCurrentPage();
+    m_renderTimer.start(120);
 }
 
 void PageView::focusInEvent(QFocusEvent *event)

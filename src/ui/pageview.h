@@ -20,6 +20,7 @@ namespace Poppler
 class Document;
 }
 class ImageOverlayItem;
+class QGraphicsPixmapItem;
 class QGraphicsRectItem;
 class QUndoStack;
 class TextOverlayItem;
@@ -36,6 +37,17 @@ public:
     bool load(const QByteArray &pdf, QString *error);
     void clear();
     bool isEmpty() const { return m_pages.isEmpty(); }
+
+    int pageCount() const { return int(m_pages.size()); }
+    QSizeF pageSize(int page) const;
+    // The page at the top part of the window, the one being read.
+    int currentPage() const { return m_currentPage; }
+    void goToPage(int page);
+    // A small picture of the page as it will be saved: the page and everything added to
+    // it, without selection outlines. `width` in device pixels.
+    QImage thumbnail(int page, int width) const;
+    // Pages that currently hold a rendered picture (the rest are blank until scrolled to).
+    int renderedPageCount() const;
 
     QList<Overlay> overlays() const;
     // Puts back what a saved copy had on it, as editable boxes. Not an undo step: this is
@@ -71,12 +83,16 @@ public:
 
 Q_SIGNALS:
     void modified();
+    // A document was loaded or closed: the page list is new.
+    void pagesChanged();
+    void currentPageChanged(int page);
     void zoomChanged(qreal zoom);
 
 protected:
     void mousePressEvent(QMouseEvent *event) override;
     void mouseReleaseEvent(QMouseEvent *event) override;
     void focusInEvent(QFocusEvent *event) override;
+    void resizeEvent(QResizeEvent *event) override;
     void keyPressEvent(QKeyEvent *event) override;
     void wheelEvent(QWheelEvent *event) override;
 
@@ -84,7 +100,10 @@ private:
     enum class Tool { Select, Text, Image, Mark, Stamp };
 
     void layoutPages();
+    // Renders the pages on and near the screen at the current zoom, and frees pictures of
+    // pages far away, so long documents stay light.
     void renderPages();
+    void updateCurrentPage();
     int pageAt(QPointF scenePos, QPointF *pagePos) const;
     TextOverlayItem *createText(int page, qreal fontSize, Overlay::Font font);
     ImageOverlayItem *createImage(int page, const QImage &image, const QByteArray &key, qreal width);
@@ -95,6 +114,11 @@ private:
 
     std::unique_ptr<Poppler::Document> m_document;
     QList<QGraphicsRectItem *> m_pages;
+    QList<QGraphicsPixmapItem *> m_pictures; // one per page, under its overlays
+    QList<qreal> m_renderedScale;            // per page: device pixels per point, 0 = none
+    int m_currentPage = -1;
+    mutable QHash<int, QImage> m_thumbnailBase; // page -> rendered page, at m_thumbnailWidth
+    mutable int m_thumbnailWidth = 0;
     qreal m_zoom = 1.0;
     qreal m_textSize = 11.0;
     QColor m_textColor = Qt::black;
