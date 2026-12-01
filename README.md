@@ -77,6 +77,7 @@ cmake --install build
 
 | Keys | Does |
 |---|---|
+| Ctrl+P | Print (with everything you added; File > Print Preview to check first) |
 | Ctrl+T | Add text: click on the page, then type (Enter for a new line) |
 | Ctrl+G | Add your signature: click on the page to place it |
 | Ctrl+K / Ctrl+Shift+K | Tick / cross a box: click on it |
@@ -89,6 +90,7 @@ cmake --install build
 | F9 | Show/hide the Pages panel (click a thumbnail to go to that page) |
 | Ctrl+Z / Ctrl+Shift+Z | Undo / redo (while typing in a box: undo the typing) |
 | Esc | Stop placing / stop editing |
+| Ctrl+Shift+, | Settings |
 
 ## Roadmap
 
@@ -113,7 +115,8 @@ cmake --install build
 - [x] Draw a signature with the mouse or a pen tablet (pen pressure sets the line width)
 - [x] Pages panel with thumbnails (showing what you added); only the pages near the
       screen are rendered, so long documents stay light
-- [ ] Drag and drop a PDF to open it; Print; Settings dialog (default text size, save name)
+- [x] Drag and drop: a PDF onto the window opens it; pictures onto a page are placed there
+- [ ] Print; Settings dialog (default text size, save name)
 
 - [x] Forms with their own fill-in fields: shown in blue; click to type, tick, choose a
       radio button or pick from a list; saved as the form's own values, undoable

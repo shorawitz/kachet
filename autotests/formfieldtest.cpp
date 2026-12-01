@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "formfields.h"
+#include "mainwindow.h"
 #include "formfixture.h"
 #include "overlayreader.h"
 #include "overlaywriter.h"
@@ -10,6 +11,8 @@
 #include <KLocalizedString>
 
 #include <QApplication>
+#include <QFile>
+#include <QTemporaryDir>
 #include <QLineEdit>
 #include <QMenu>
 #include <QTest>
@@ -242,6 +245,32 @@ private Q_SLOTS:
         QVERIFY(view->load(reopened.cleanPdf, &error));
         QCOMPARE(field(u"name"_s)->value().toString(), u"Jane Example"_s);
         QCOMPARE(field(u"agree"_s)->value().toBool(), true);
+    }
+
+    void printedWithTheFieldsFilledIn()
+    {
+        // What Print gets from the window: open the form, fill the name in, ask for it.
+        QTemporaryDir dir;
+        const QString path = dir.filePath(u"form.pdf"_s);
+        QFile out(path);
+        QVERIFY(out.open(QIODevice::WriteOnly));
+        out.write(original);
+        out.close();
+        MainWindow window;
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        QVERIFY(window.openFile(path));
+        PageView *v = window.pageView();
+        FormFieldItem *name = nullptr;
+        for (FormFieldItem *f : v->formFields())
+            if (f->field()->fullyQualifiedName() == u"name"_s)
+                name = f;
+        QVERIFY(name);
+        v->activateField(name);
+        QVERIFY(v->fieldEditor());
+        QTest::keyClicks(v->fieldEditor(), u"Jane Example"_s);
+        QTest::keyClick(v->fieldEditor(), Qt::Key_Return);
+        QCOMPARE(valuesIn(window.filledPdf()).value(u"name"_s), u"Jane Example"_s);
     }
 
     void unchangedFieldsLeaveTheFileAlone()

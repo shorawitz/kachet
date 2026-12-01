@@ -43,3 +43,9 @@ ecm_add_tests(
     formfieldtest.cpp
     LINK_LIBRARIES kachetui PkgConfig::QPDF Qt6::Test
 )
+
+ecm_add_tests(
+    settingstest.cpp
+    printtest.cpp
+    LINK_LIBRARIES kachetui Qt6::Test
+)

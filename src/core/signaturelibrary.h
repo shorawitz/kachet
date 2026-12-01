@@ -20,6 +20,7 @@ public:
     explicit SignatureLibrary(const QString &directory = defaultDirectory());
 
     static QString defaultDirectory();
+    QString directory() const { return m_directory; }
 
     QList<Entry> entries() const;
 

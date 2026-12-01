@@ -74,6 +74,8 @@ public:
     void armImage(const QImage &image, const QByteArray &key);
     // A check mark or cross (ZapfDingbats), centred on the click.
     void armMark(const QString &glyph, const QString &undoText);
+    // Places an image centred on a point of a page, as one undo step ("Add Image").
+    void placeImage(int page, QPointF centre, const QImage &image, const QByteArray &key);
     // Ready-made text such as today's date, placed like a text box but not opened for typing.
     void armStamp(const QString &text, const QString &undoText);
     void disarm();
@@ -84,10 +86,16 @@ public:
     void removeSelected();
     void changeSelectedTextSize(qreal delta);
     qreal textSize() const { return m_textSize; }
+    // Size of the next text box (Settings, or Ctrl+] / Ctrl+[ with nothing selected).
+    void setTextSize(qreal size) { m_textSize = qBound(4.0, size, 72.0); }
+    // Width of a signature or picture when first placed, in points.
+    void setSignatureWidth(qreal width) { m_signatureWidth = qBound(36.0, width, 432.0); }
     // Recolours the selected text, dates and marks (one undo step), and is the colour
     // new ones get either way.
     void setTextColor(const QColor &color);
     QColor textColor() const { return m_textColor; }
+    // Only the colour of new text, dates and marks; nothing on the page changes.
+    void setNewTextColor(const QColor &color) { m_textColor = color; }
 
     qreal zoom() const { return m_zoom; }
     void setZoom(qreal zoom);
@@ -97,6 +105,8 @@ public:
 
 Q_SIGNALS:
     void modified();
+    // A PDF was dropped on the view; the window opens it.
+    void pdfDropped(const QString &path);
     // A document was loaded or closed: the page list is new.
     void pagesChanged();
     void currentPageChanged(int page);
@@ -106,6 +116,9 @@ protected:
     void mousePressEvent(QMouseEvent *event) override;
     void mouseReleaseEvent(QMouseEvent *event) override;
     void focusInEvent(QFocusEvent *event) override;
+    void dragEnterEvent(QDragEnterEvent *event) override;
+    void dragMoveEvent(QDragMoveEvent *event) override;
+    void dropEvent(QDropEvent *event) override;
     void resizeEvent(QResizeEvent *event) override;
     bool eventFilter(QObject *watched, QEvent *event) override;
     void keyPressEvent(QKeyEvent *event) override;
@@ -147,6 +160,7 @@ private:
     mutable int m_thumbnailWidth = 0;
     qreal m_zoom = 1.0;
     qreal m_textSize = 11.0;
+    qreal m_signatureWidth = 144.0; // 2 inches
     QColor m_textColor = Qt::black;
     QPointer<TextOverlayItem> m_editing; // the box being typed in, if any
     Tool m_tool = Tool::Select;

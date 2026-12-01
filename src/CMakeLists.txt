@@ -22,16 +22,22 @@ add_library(kachetui STATIC
     ui/formfields.cpp ui/formfields.h
     ui/mainwindow.cpp ui/mainwindow.h
     ui/pageview.cpp ui/pageview.h
+    ui/settingsdialog.cpp ui/settingsdialog.h
+    ui/printing.cpp ui/printing.h
     ui/signaturepad.cpp ui/signaturepad.h
     ui/thumbnailpanel.cpp ui/thumbnailpanel.h
     ui/overlayitems.cpp ui/overlayitems.h
     ui/undocommands.cpp ui/undocommands.h
 )
-target_include_directories(kachetui PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/ui)
+kconfig_add_kcfg_files(kachetui kachetsettings.kcfgc)
+target_include_directories(kachetui PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/ui ${CMAKE_CURRENT_BINARY_DIR})
 target_link_libraries(kachetui PUBLIC
     kachetcore
     Qt6::Widgets
+    Qt6::PrintSupport
     PkgConfig::POPPLER_QT6
+    KF6::ConfigCore
+    KF6::ConfigGui
     KF6::ConfigWidgets
     KF6::CoreAddons
     KF6::I18n
@@ -43,4 +49,5 @@ add_executable(kachet main.cpp kachet.qrc)
 target_compile_definitions(kachet PRIVATE KACHET_VERSION="${PROJECT_VERSION}")
 target_link_libraries(kachet PRIVATE kachetui)
 
+install(FILES kachet.kcfg DESTINATION ${KDE_INSTALL_KCFGDIR})
 install(TARGETS kachet ${KDE_INSTALL_TARGETS_DEFAULT_ARGS})

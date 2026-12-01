@@ -26,9 +26,16 @@ public:
 
     bool openFile(const QString &path);
     PageView *pageView() const { return m_view; }
+    // The file as Save would write it: the form's fields filled in and everything added
+    // on top. Empty on failure, after telling the user why. Print uses it too.
+    QByteArray filledPdf();
+    // What Save As offers: the opened file's name with the copy suffix (or the copy itself).
+    QString suggestedSavePath() const;
 
 protected:
     bool queryClose() override;
+    void dragEnterEvent(QDragEnterEvent *event) override;
+    void dropEvent(QDropEvent *event) override;
 
 private:
     void setupActions();
@@ -36,6 +43,8 @@ private:
     bool save();
     bool saveAs();
     bool writeTo(const QString &path);
+    void print();
+    void printPreview();
     void closeDocument();
     bool confirmDiscard();
     void setModified(bool modified);
@@ -43,7 +52,11 @@ private:
     void updateActions();
 
     void addDate();
+    // From the Text Colour menu: recolours the selection (or selected words) too.
     void setTextColor(const QColor &color);
+    void showTextColor(const QColor &color); // the menu's swatch and tick
+    void showSettings();
+    void applySettings();
     void addSignature();
     void importSignature();
     void drawSignature();
