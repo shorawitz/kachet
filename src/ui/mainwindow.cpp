@@ -3,10 +3,12 @@
 
 #include "mainwindow.h"
 #include "datestamp.h"
+#include "kachetsettings.h"
 #include "overlayreader.h"
 #include "overlaywriter.h"
 #include "pageview.h"
 #include "pdfinspector.h"
+#include "settingsdialog.h"
 #include "signaturepad.h"
 #include "thumbnailpanel.h"
 
@@ -121,7 +123,7 @@ MainWindow::MainWindow(QWidget *parent)
 
     setupActions();
     setupGUI(Default, u"kachetui.rc"_s);
-    setTextColor(QColor::fromString(KSharedConfig::openConfig()->group(u"General"_s).readEntry("TextColor", u"#000000"_s)));
+    applySettings();
     refreshSignatureList();
     updateActions();
     updateTitle();
@@ -156,6 +158,7 @@ void MainWindow::setupActions()
         if (clean)
             setModified(false);
     });
+    KStandardAction::preferences(this, &MainWindow::showSettings, ac);
     KStandardAction::zoomIn(m_view, &PageView::zoomIn, ac);
     KStandardAction::zoomOut(m_view, &PageView::zoomOut, ac);
     KStandardAction::fitToWidth(m_view, &PageView::fitWidth, ac);
@@ -205,12 +208,9 @@ void MainWindow::setupActions()
     m_dateFormat->setItems({DateStamp::format(DateStamp::Style::Numeric),
                             DateStamp::format(DateStamp::Style::Long),
                             DateStamp::format(DateStamp::Style::Iso)});
-    KConfigGroup general = KSharedConfig::openConfig()->group(u"General"_s);
-    m_dateFormat->setCurrentItem(qBound(0, general.readEntry("DateFormat", 0), 2));
-    connect(m_dateFormat, &KSelectAction::indexTriggered, this, [this](int index) {
-        KConfigGroup group = KSharedConfig::openConfig()->group(u"General"_s);
-        group.writeEntry("DateFormat", index);
-        group.sync();
+    connect(m_dateFormat, &KSelectAction::indexTriggered, this, [](int index) {
+        KachetSettings::setDateFormat(index);
+        KachetSettings::self()->save();
     });
 
     a = ac->addAction(u"draw_signature"_s);
@@ -257,7 +257,7 @@ void MainWindow::setupActions()
         if (picked.isValid())
             setTextColor(picked);
         else
-            setTextColor(m_view->textColor()); // put the tick back where it was
+            showTextColor(m_view->textColor()); // put the tick back where it was
     });
     m_textColor->addSeparator();
     m_textColor->addAction(other);
@@ -350,13 +350,20 @@ bool MainWindow::save()
     return writeTo(m_savePath);
 }
 
+QString MainWindow::suggestedSavePath() const
+{
+    if (!m_savePath.isEmpty())
+        return m_savePath;
+    const QFileInfo fi(m_path);
+    return fi.absolutePath() + u'/' + fi.completeBaseName() + KachetSettings::copySuffix().trimmed() + u".pdf"_s;
+}
+
 bool MainWindow::saveAs()
 {
     if (m_original.isEmpty())
         return false;
     // Suggest a new name so the blank form stays as it was.
-    const QFileInfo fi(m_savePath.isEmpty() ? m_path : m_savePath);
-    const QString suggested = m_savePath.isEmpty() ? fi.absolutePath() + u'/' + fi.completeBaseName() + i18nc("suffix added to a filled-in copy's file name", "-filled") + u".pdf"_s : m_savePath;
+    const QString suggested = suggestedSavePath();
     const QString path = QFileDialog::getSaveFileName(this, i18n("Save Filled-In Copy"), suggested, i18n("PDF documents (*.pdf)"));
     if (path.isEmpty())
         return false;
@@ -479,15 +486,48 @@ void MainWindow::setTextColor(const QColor &color)
 {
     const QColor c = color.isValid() ? color : QColor(Qt::black);
     m_view->setTextColor(c);
+    showTextColor(c);
+    if (KachetSettings::textColor() != c) {
+        KachetSettings::setTextColor(c);
+        KachetSettings::self()->save();
+    }
+}
+
+void MainWindow::showTextColor(const QColor &c)
+{
     m_textColor->setIcon(swatch(c));
     QAction *match = m_colorChoices.constLast(); // "Other" unless it's a preset
     for (QAction *choice : std::as_const(m_colorChoices))
         if (choice->data().value<QColor>() == c)
             match = choice;
     match->setChecked(true);
-    KConfigGroup general = KSharedConfig::openConfig()->group(u"General"_s);
-    general.writeEntry("TextColor", c.name());
-    general.sync();
+}
+
+void MainWindow::applySettings()
+{
+    m_view->setTextSize(KachetSettings::textSize());
+    m_view->setSignatureWidth(KachetSettings::signatureWidth() * 72);
+    m_dateFormat->setCurrentItem(KachetSettings::dateFormat());
+    // Settings only decide what new text looks like; nothing already on the page changes,
+    // even if a box is selected or being typed in.
+    const QColor color = KachetSettings::textColor().isValid() ? KachetSettings::textColor() : QColor(Qt::black);
+    m_view->setNewTextColor(color);
+    showTextColor(color);
+}
+
+void MainWindow::showSettings()
+{
+    if (KConfigDialog::showDialog(u"settings"_s))
+        return;
+    auto *dialog = new SettingsDialog(m_signatures, this);
+    dialog->setAttribute(Qt::WA_DeleteOnClose);
+    connect(dialog, &KConfigDialog::settingsChanged, this, &MainWindow::applySettings);
+    connect(dialog, &SettingsDialog::signaturesChanged, this, [this] {
+        if (!QFileInfo::exists(m_lastSignature))
+            m_lastSignature.clear();
+        refreshSignatureList();
+    });
+    dialog->show();
 }
 
 void MainWindow::addDate()

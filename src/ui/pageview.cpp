@@ -23,7 +23,6 @@
 namespace
 {
 constexpr qreal PageGap = 16.0;
-constexpr qreal SignatureWidth = 144.0; // 2 inches
 }
 
 PageView::PageView(QWidget *parent)
@@ -273,7 +272,7 @@ TextOverlayItem *PageView::addText(int page, QPointF pos, Overlay::Font font)
 
 ImageOverlayItem *PageView::addImage(int page, QPointF centre)
 {
-    ImageOverlayItem *item = createImage(page, m_armedImage, m_armedKey, SignatureWidth);
+    ImageOverlayItem *item = createImage(page, m_armedImage, m_armedKey, m_signatureWidth);
     item->setPos(centre - item->boundingRect().center());
     m_undo->push(new AddOverlayCommand(item, i18n("Add Image"), true));
     return item;

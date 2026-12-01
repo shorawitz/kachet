@@ -37,3 +37,8 @@ ecm_add_test(mainwindowtest.cpp
     TEST_NAME mainwindowtest
     LINK_LIBRARIES kachetui PkgConfig::QPDF Qt6::Test
 )
+
+ecm_add_tests(
+    settingstest.cpp
+    LINK_LIBRARIES kachetui Qt6::Test
+)
