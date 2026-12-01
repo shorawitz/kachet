@@ -5,6 +5,7 @@ include(ECMAddTests)
 find_package(Qt6 ${QT_MIN_VERSION} REQUIRED COMPONENTS Test)
 
 ecm_add_tests(
+    datestamptest.cpp
     pagegeometrytest.cpp
     signaturelibrarytest.cpp
     LINK_LIBRARIES kachetcore Qt6::Test

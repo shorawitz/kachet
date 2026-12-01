@@ -14,10 +14,15 @@
 namespace
 {
 // Liberation Sans has the same widths as Helvetica, which the saved PDF uses.
-QFont helveticaLike()
+QFont editorFont(Overlay::Font font)
 {
     QFont f;
-    f.setFamilies({QStringLiteral("Nimbus Sans"), QStringLiteral("Liberation Sans"), QStringLiteral("Arimo"), QStringLiteral("Helvetica"), QStringLiteral("Arial")});
+    if (font == Overlay::Font::ZapfDingbats) {
+        // URW's ZapfDingbats clone, which PDF readers on Linux use for the built-in font.
+        f.setFamilies({QStringLiteral("D050000L"), QStringLiteral("Dingbats"), QStringLiteral("ZapfDingbats")});
+    } else {
+        f.setFamilies({QStringLiteral("Nimbus Sans"), QStringLiteral("Liberation Sans"), QStringLiteral("Arimo"), QStringLiteral("Helvetica"), QStringLiteral("Arial")});
+    }
     f.setPixelSize(100);
     f.setHintingPreference(QFont::PreferNoHinting);
     f.setKerning(false); // the PDF text isn't kerned either
@@ -34,11 +39,12 @@ void drawSelection(QPainter *painter, const QRectF &rect, qreal scale)
 }
 } // namespace
 
-TextOverlayItem::TextOverlayItem(qreal fontSize, QGraphicsItem *parent)
+TextOverlayItem::TextOverlayItem(qreal fontSize, Overlay::Font font, QGraphicsItem *parent)
     : QGraphicsTextItem(parent)
     , m_fontSize(fontSize)
+    , m_pdfFont(font)
 {
-    setFont(helveticaLike());
+    setFont(editorFont(font));
     document()->setDocumentMargin(0);
     setDefaultTextColor(Qt::black);
     setFlags(ItemIsMovable | ItemIsSelectable | ItemIsFocusable | ItemSendsGeometryChanges);
@@ -71,6 +77,7 @@ Overlay TextOverlayItem::toOverlay(int page) const
     o.page = page;
     o.rect = mapRectToParent(boundingRect());
     o.text = toPlainText();
+    o.font = m_pdfFont;
     o.fontSize = m_fontSize;
     o.ascent = fm.ascent() / BaseSize;
     o.lineHeight = fm.height() / BaseSize;
@@ -92,7 +99,7 @@ void TextOverlayItem::focusOutEvent(QFocusEvent *event)
 
 void TextOverlayItem::mouseDoubleClickEvent(QGraphicsSceneMouseEvent *event)
 {
-    if (textInteractionFlags() == Qt::NoTextInteraction)
+    if (!isMark() && !isEditing())
         startEditing();
     QGraphicsTextItem::mouseDoubleClickEvent(event);
 }

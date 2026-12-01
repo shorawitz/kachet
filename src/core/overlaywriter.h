@@ -28,4 +28,6 @@ public:
 
     // Text in the encoding Helvetica uses in every PDF reader (WinAnsi), '?' for the rest.
     static QByteArray encodeWinAnsi(const QString &text, QString *unsupported = nullptr);
+    // Check marks and crosses in ZapfDingbats' built-in encoding, '?' for anything else.
+    static QByteArray encodeDingbats(const QString &text, QString *unsupported = nullptr);
 };

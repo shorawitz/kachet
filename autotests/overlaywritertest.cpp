@@ -170,6 +170,52 @@ private Q_SLOTS:
         QCOMPARE(unsupported, u"✓"_s);
     }
 
+    void marksUseBuiltInZapfDingbats()
+    {
+        QString unsupported;
+        QCOMPARE(OverlayWriter::encodeDingbats(u"✔✘✓✗"_s, &unsupported), QByteArray("4837"));
+        QVERIFY(unsupported.isEmpty());
+
+        Overlay check;
+        check.text = u"✔"_s;
+        check.font = Overlay::Font::ZapfDingbats;
+        check.fontSize = 24;
+        check.rect = QRectF(100, 100, 30, 30);
+        Overlay name;
+        name.text = u"Jane"_s;
+        name.rect = QRectF(100, 200, 100, 14);
+        const OverlayWriter::Result r = OverlayWriter::write(makeForm(), {check, name});
+        QVERIFY2(r.ok, qPrintable(r.error));
+        QVERIFY(r.unsupportedCharacters.isEmpty());
+
+        // Two fonts, neither embedded; ZapfDingbats without an /Encoding.
+        QPDF pdf;
+        pdf.processMemoryFile("out", r.pdf.constData(), size_t(r.pdf.size()));
+        QStringList ours;
+        for (auto &obj : pdf.getAllObjects()) {
+            if (!obj.isDictionary() || !obj.getKey("/Type").isNameAndEquals("/Font"))
+                continue;
+            const std::string base = obj.getKey("/BaseFont").getName();
+            if (base == "/ZapfDingbats") {
+                QVERIFY(!obj.hasKey("/Encoding"));
+                QVERIFY(!obj.hasKey("/FontDescriptor"));
+                ours << u"ZapfDingbats"_s;
+            } else if (base == "/Helvetica") {
+                ours << u"Helvetica"_s;
+            }
+        }
+        ours.sort();
+        QCOMPARE(ours, QStringList({u"Helvetica"_s, u"ZapfDingbats"_s}));
+
+        // And the mark is drawn: ink in the middle of its box.
+        const QImage shown = render(r.pdf);
+        bool ink = false;
+        for (int y = 100; y < 130 && !ink; ++y)
+            for (int x = 100; x < 130 && !ink; ++x)
+                ink = qGray(shown.pixel(x, y)) < 60;
+        QVERIFY(ink);
+    }
+
     void badPageIsAnError()
     {
         Overlay o;

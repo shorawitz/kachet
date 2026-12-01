@@ -4,6 +4,7 @@
 # PDF work with no window: shared by the app and its tests.
 add_library(kachetcore STATIC
     core/overlay.h
+    core/datestamp.cpp core/datestamp.h
     core/pagegeometry.cpp core/pagegeometry.h
     core/overlaywriter.cpp core/overlaywriter.h
     core/pdfinspector.cpp core/pdfinspector.h

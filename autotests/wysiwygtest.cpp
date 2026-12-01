@@ -52,17 +52,21 @@ private Q_SLOTS:
     {
         QTest::addColumn<qreal>("size");
         QTest::addColumn<QString>("text");
-        QTest::newRow("11pt one line") << 11.0 << u"Jane Q. Example  2026-12-01"_s;
-        QTest::newRow("11pt single spaces") << 11.0 << u"Jane Q. Example 2026-12-01"_s;
-        QTest::newRow("11pt digits") << 11.0 << u"2026-12-01"_s;
-        QTest::newRow("10.5pt two lines") << 10.5 << u"123 Main Street\nSpringfield, UT 84000"_s;
-        QTest::newRow("18pt") << 18.0 << u"HELLO world"_s;
+        QTest::addColumn<bool>("dingbats");
+        QTest::newRow("11pt one line") << 11.0 << u"Jane Q. Example  2026-12-01"_s << false;
+        QTest::newRow("11pt single spaces") << 11.0 << u"Jane Q. Example 2026-12-01"_s << false;
+        QTest::newRow("11pt digits") << 11.0 << u"2026-12-01"_s << false;
+        QTest::newRow("10.5pt two lines") << 10.5 << u"123 Main Street\nSpringfield, UT 84000"_s << false;
+        QTest::newRow("18pt") << 18.0 << u"HELLO world"_s << false;
+        QTest::newRow("check mark") << 11.0 << u"✔"_s << true;
+        QTest::newRow("X mark 16pt") << 16.0 << u"✘"_s << true;
     }
 
     void textLandsWhereShown()
     {
         QFETCH(qreal, size);
         QFETCH(QString, text);
+        QFETCH(bool, dingbats);
         const int scale = 4; // compare at 288 dpi so a point is 4 pixels
 
         QGraphicsScene scene;
@@ -70,7 +74,7 @@ private Q_SLOTS:
         page->setBrush(Qt::white);
         page->setPen(Qt::NoPen);
         scene.addItem(page);
-        auto *item = new TextOverlayItem(size, page);
+        auto *item = new TextOverlayItem(size, dingbats ? Overlay::Font::ZapfDingbats : Overlay::Font::Helvetica, page);
         item->setPlainText(text);
         item->setPos(100, 150);
 

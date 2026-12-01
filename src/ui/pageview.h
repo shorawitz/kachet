@@ -40,6 +40,10 @@ public:
     // The next click on a page places a text box / this image there.
     void armText();
     void armImage(const QImage &image, const QByteArray &key);
+    // A check mark or cross (ZapfDingbats), centred on the click.
+    void armMark(const QString &glyph, const QString &undoText);
+    // Ready-made text such as today's date, placed like a text box but not opened for typing.
+    void armStamp(const QString &text, const QString &undoText);
     void disarm();
 
     // Every change to the overlays goes through this stack.
@@ -66,12 +70,12 @@ protected:
     void wheelEvent(QWheelEvent *event) override;
 
 private:
-    enum class Tool { Select, Text, Image };
+    enum class Tool { Select, Text, Image, Mark, Stamp };
 
     void layoutPages();
     void renderPages();
     int pageAt(QPointF scenePos, QPointF *pagePos) const;
-    TextOverlayItem *addText(int page, QPointF pos);
+    TextOverlayItem *addText(int page, QPointF pos, Overlay::Font font = Overlay::Font::Helvetica);
     ImageOverlayItem *addImage(int page, QPointF centre);
     void textEditingFinished(TextOverlayItem *item, const QString &before);
     QList<QGraphicsItem *> selectedOverlays() const;
@@ -83,6 +87,8 @@ private:
     Tool m_tool = Tool::Select;
     QImage m_armedImage;
     QByteArray m_armedKey;
+    QString m_armedText;
+    QString m_armedUndoText;
     QTimer m_renderTimer;
     QUndoStack *m_undo;
     QHash<QGraphicsItem *, QPointF> m_positionsAtPress;

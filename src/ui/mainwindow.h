@@ -12,6 +12,7 @@
 
 class KMessageWidget;
 class KRecentFilesAction;
+class KSelectAction;
 class PageView;
 class QAction;
 class QLabel;
@@ -40,6 +41,7 @@ private:
     void updateTitle();
     void updateActions();
 
+    void addDate();
     void addSignature();
     void importSignature();
     void addImage();
@@ -50,6 +52,7 @@ private:
     KMessageWidget *m_notice = nullptr;
     QLabel *m_zoomLabel = nullptr;
     KRecentFilesAction *m_recent = nullptr;
+    KSelectAction *m_dateFormat = nullptr;
     QList<QAction *> m_signatureActions;
     SignatureLibrary m_signatures;
     QString m_lastSignature;

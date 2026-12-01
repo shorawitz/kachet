@@ -132,9 +132,9 @@ int PageView::pageAt(QPointF scenePos, QPointF *pagePos) const
     return -1;
 }
 
-TextOverlayItem *PageView::addText(int page, QPointF pos)
+TextOverlayItem *PageView::addText(int page, QPointF pos, Overlay::Font font)
 {
-    auto *item = new TextOverlayItem(m_textSize, m_pages.at(page));
+    auto *item = new TextOverlayItem(m_textSize, font, m_pages.at(page));
     // Put the click on the first line's middle, which is where people aim.
     item->setPos(pos - QPointF(0, m_textSize * 0.6));
     item->setData(0, true); // new: goes on the undo stack once something is typed
@@ -223,11 +223,29 @@ void PageView::armImage(const QImage &image, const QByteArray &key)
     viewport()->setCursor(Qt::CrossCursor);
 }
 
+void PageView::armMark(const QString &glyph, const QString &undoText)
+{
+    m_tool = Tool::Mark;
+    m_armedText = glyph;
+    m_armedUndoText = undoText;
+    viewport()->setCursor(Qt::CrossCursor);
+}
+
+void PageView::armStamp(const QString &text, const QString &undoText)
+{
+    m_tool = Tool::Stamp;
+    m_armedText = text;
+    m_armedUndoText = undoText;
+    viewport()->setCursor(Qt::IBeamCursor);
+}
+
 void PageView::disarm()
 {
     m_tool = Tool::Select;
     m_armedImage = QImage();
     m_armedKey.clear();
+    m_armedText.clear();
+    m_armedUndoText.clear();
     viewport()->unsetCursor();
 }
 
@@ -294,6 +312,15 @@ void PageView::mousePressEvent(QMouseEvent *event)
                 TextOverlayItem *item = addText(page, pos);
                 item->setSelected(true);
                 item->startEditing();
+            } else if (m_tool == Tool::Mark || m_tool == Tool::Stamp) {
+                const bool mark = m_tool == Tool::Mark;
+                TextOverlayItem *item = addText(page, pos, mark ? Overlay::Font::ZapfDingbats : Overlay::Font::Helvetica);
+                item->setPlainText(m_armedText);
+                item->setData(0, false);
+                if (mark) // centre the mark on the click, so it lands in the box clicked
+                    item->setPos(pos - item->mapRectToParent(item->boundingRect()).center() + item->pos());
+                item->setSelected(true);
+                m_undo->push(new AddOverlayCommand(item, m_armedUndoText, true));
             } else {
                 addImage(page, pos)->setSelected(true); // centred on the click
             }

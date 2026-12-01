@@ -14,6 +14,8 @@
 // after the page's /Rotate and CropBox are applied (the same space Poppler draws in).
 struct Overlay {
     enum class Kind { Text, Image };
+    // Both are built into every PDF reader, so neither is stored in the file.
+    enum class Font { Helvetica, ZapfDingbats };
 
     Kind kind = Kind::Text;
     int page = 0; // 0-based
@@ -22,6 +24,7 @@ struct Overlay {
     // Text: plain text, one line per '\n', drawn in Helvetica (built into every PDF reader,
     // so no font is stored in the file).
     QString text;
+    Font font = Font::Helvetica; // ZapfDingbats: check marks (✓ ✔) and crosses (✗ ✘)
     qreal fontSize = 11.0;
     // Where the first baseline sits below the top of the box, and the distance between
     // baselines, both as multiples of fontSize. The editor passes its own font metrics

@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "mainwindow.h"
+#include "datestamp.h"
 #include "overlaywriter.h"
 #include "pageview.h"
 #include "pdfinspector.h"
@@ -13,6 +14,7 @@
 #include <KMessageBox>
 #include <KMessageWidget>
 #include <KRecentFilesAction>
+#include <KSelectAction>
 #include <KSharedConfig>
 #include <KStandardAction>
 
@@ -129,6 +131,45 @@ void MainWindow::setupActions()
     a->setToolTip(i18n("Click on the page to place your signature"));
     ac->setDefaultShortcut(a, QKeySequence(Qt::CTRL | Qt::Key_G));
     connect(a, &QAction::triggered, this, &MainWindow::addSignature);
+
+    a = ac->addAction(u"add_check"_s);
+    a->setText(i18n("Add &Check Mark"));
+    a->setIcon(QIcon::fromTheme(u"checkmark"_s));
+    a->setToolTip(i18n("Click a box on the form to tick it"));
+    ac->setDefaultShortcut(a, QKeySequence(Qt::CTRL | Qt::Key_K));
+    connect(a, &QAction::triggered, this, [this] {
+        m_view->armMark(u"✔"_s, i18n("Add Check Mark"));
+    });
+
+    a = ac->addAction(u"add_cross"_s);
+    a->setText(i18n("Add &X Mark"));
+    a->setIcon(QIcon::fromTheme(u"dialog-close"_s));
+    a->setToolTip(i18n("Click a box on the form to cross it"));
+    ac->setDefaultShortcut(a, QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_K));
+    connect(a, &QAction::triggered, this, [this] {
+        m_view->armMark(u"✘"_s, i18n("Add X Mark"));
+    });
+
+    a = ac->addAction(u"add_date"_s);
+    a->setText(i18n("Add &Today's Date"));
+    a->setIcon(QIcon::fromTheme(u"view-calendar-day"_s));
+    a->setToolTip(i18n("Click where today's date goes"));
+    ac->setDefaultShortcut(a, QKeySequence(Qt::CTRL | Qt::Key_D));
+    connect(a, &QAction::triggered, this, &MainWindow::addDate);
+
+    // The choices show today's date in each style, so the menu is its own preview.
+    m_dateFormat = new KSelectAction(i18n("Date &Format"), this);
+    ac->addAction(u"date_format"_s, m_dateFormat);
+    m_dateFormat->setItems({DateStamp::format(DateStamp::Style::Numeric),
+                            DateStamp::format(DateStamp::Style::Long),
+                            DateStamp::format(DateStamp::Style::Iso)});
+    KConfigGroup general = KSharedConfig::openConfig()->group(u"General"_s);
+    m_dateFormat->setCurrentItem(qBound(0, general.readEntry("DateFormat", 0), 2));
+    connect(m_dateFormat, &KSelectAction::indexTriggered, this, [this](int index) {
+        KConfigGroup group = KSharedConfig::openConfig()->group(u"General"_s);
+        group.writeEntry("DateFormat", index);
+        group.sync();
+    });
 
     a = ac->addAction(u"import_signature"_s);
     a->setText(i18n("&New Signature from Image…"));
@@ -318,7 +359,7 @@ void MainWindow::updateTitle()
 void MainWindow::updateActions()
 {
     const bool open = !m_original.isEmpty();
-    for (const char *name : {"file_save", "file_save_as", "file_close", "add_text", "add_signature", "add_image", "remove_overlay",
+    for (const char *name : {"file_save", "file_save_as", "file_close", "add_text", "add_signature", "add_image", "add_check", "add_cross", "add_date", "remove_overlay",
                              "text_bigger", "text_smaller", "view_zoom_in", "view_zoom_out", "view_fit_to_width"}) {
         if (QAction *a = actionCollection()->action(QLatin1String(name)))
             a->setEnabled(open);
@@ -341,6 +382,13 @@ void MainWindow::refreshSignatureList()
     plugActionList(u"signature_list"_s, m_signatureActions);
     if (m_lastSignature.isEmpty() && !m_signatureActions.isEmpty())
         m_lastSignature = m_signatures.entries().constFirst().path;
+}
+
+void MainWindow::addDate()
+{
+    const auto style = static_cast<DateStamp::Style>(std::max(0, m_dateFormat->currentItem()));
+    m_view->armStamp(DateStamp::format(style), i18n("Add Date"));
+    statusBar()->showMessage(i18n("Click where the date goes. Double-click it later to change it."), 6000);
 }
 
 void MainWindow::addSignature()
