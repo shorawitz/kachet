@@ -23,6 +23,9 @@ public:
     QString directory() const { return m_directory; }
 
     QList<Entry> entries() const;
+    bool contains(const QString &name) const;
+    // A name not in the library yet: `base`, then "base 2", "base 3", ...
+    QString unusedName(const QString &base) const;
 
     // Cleans up a scan or photo and stores it. Returns the new entry's path, or empty on failure.
     QString import(const QImage &source, const QString &name);

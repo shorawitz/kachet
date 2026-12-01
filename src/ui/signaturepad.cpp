@@ -191,13 +191,7 @@ DrawSignatureDialog::DrawSignatureDialog(SignatureLibrary &library, QWidget *par
     setWindowTitle(i18n("Draw New Signature"));
 
     // A name not already in the library: Signature, Signature 2, ...
-    QString name = i18n("Signature");
-    QStringList taken;
-    for (const SignatureLibrary::Entry &e : library.entries())
-        taken << e.name;
-    for (int n = 2; taken.contains(name); ++n)
-        name = i18n("Signature %1", n);
-    m_name->setText(name);
+    m_name->setText(library.unusedName(i18n("Signature")));
     m_ink->addItem(i18n("Black"), QColor(Qt::black));
     m_ink->addItem(i18n("Blue"), QColor(0x1a, 0x3d, 0x9c));
 

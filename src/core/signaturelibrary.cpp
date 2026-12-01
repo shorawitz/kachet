@@ -29,6 +29,22 @@ QList<SignatureLibrary::Entry> SignatureLibrary::entries() const
     return list;
 }
 
+bool SignatureLibrary::contains(const QString &name) const
+{
+    for (const Entry &e : entries())
+        if (e.name == name.trimmed())
+            return true;
+    return false;
+}
+
+QString SignatureLibrary::unusedName(const QString &base) const
+{
+    QString name = base;
+    for (int n = 2; contains(name); ++n)
+        name = base + QLatin1Char(' ') + QString::number(n);
+    return name;
+}
+
 QString SignatureLibrary::import(const QImage &source, const QString &name)
 {
     return save(clean(source), name);
@@ -44,6 +60,18 @@ QImage SignatureLibrary::clean(const QImage &source, int maxWidth)
     if (source.isNull())
         return {};
     QImage img = source.convertToFormat(QImage::Format_ARGB32);
+
+    // A picture that is already transparent (a signature exported as a PNG) has no paper
+    // to take away: keep its ink as it is. Its see-through pixels can hold any colour,
+    // often black, which would otherwise be mistaken for ink or paper.
+    qsizetype seeThrough = 0;
+    for (int y = 0; y < img.height(); ++y) {
+        const auto *line = reinterpret_cast<const QRgb *>(img.constScanLine(y));
+        for (int x = 0; x < img.width(); ++x)
+            seeThrough += qAlpha(line[x]) < 250;
+    }
+    if (seeThrough * 50 >= qsizetype(img.width()) * img.height()) // 2% or more
+        return trim(img, maxWidth);
 
     // Paper is the lightest part of the image; ink is anything clearly darker.
     // Light pixels fade out smoothly so the strokes keep soft, anti-aliased edges.
