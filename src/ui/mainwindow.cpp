@@ -129,6 +129,9 @@ MainWindow::MainWindow(QWidget *parent)
         setModified(true);
         updateActions();
     });
+    connect(m_view, &PageView::signatureBoxPlaced, this, [this] {
+        statusBar()->showMessage(i18n("Move or resize the box, then double-click it (or press Enter) to sign. Delete removes it."), 15000);
+    });
     connect(m_view, &PageView::signatureBoxChosen, this, [this](int page, const QRectF &box) {
         signAt(page, box, QString());
     });
@@ -698,6 +701,10 @@ void MainWindow::signDigitally()
 {
     if (m_original.isEmpty() || certificatesOrCreate().isEmpty())
         return;
+    if (m_view->signatureBox()) { // already placed: sign there
+        m_view->signInBox();
+        return;
+    }
     m_view->armSignatureBox();
     bool emptyFields = false;
     for (FormFieldItem *f : m_view->formFields())
@@ -715,7 +722,9 @@ void MainWindow::signAt(int page, const QRectF &box, const QString &field)
     const QFileInfo fi(m_savePath.isEmpty() ? m_path : m_savePath);
     const QString suggested = fi.absolutePath() + u'/' + fi.completeBaseName() + i18nc("suffix added to a signed copy's file name", "-signed") + u".pdf"_s;
     SignDialog dialog(certificates, m_signatures, box.size(), suggested, this);
-    if (dialog.exec() != QDialog::Accepted)
+    const int answer = dialog.exec();
+    m_view->setFocus(); // back to the page, so Delete and Enter reach the box again
+    if (answer != QDialog::Accepted)
         return;
 
     // The copy as Save would write it (fields filled in, everything added), then signed.

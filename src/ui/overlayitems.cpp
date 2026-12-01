@@ -3,8 +3,12 @@
 
 #include "overlayitems.h"
 
+#include <algorithm>
+#include <utility>
+
 #include <QCursor>
 #include <QFontMetricsF>
+#include <QGraphicsRectItem>
 #include <QGraphicsSceneMouseEvent>
 #include <QKeyEvent>
 #include <QPainter>
@@ -12,6 +16,8 @@
 #include <QTextCursor>
 #include <QTextBlock>
 #include <QTextDocument>
+
+#include <KLocalizedString>
 
 namespace
 {
@@ -276,5 +282,131 @@ QVariant ImageOverlayItem::itemChange(GraphicsItemChange change, const QVariant 
 {
     if (change == ItemPositionHasChanged)
         Q_EMIT changed();
+    return QGraphicsObject::itemChange(change, value);
+}
+
+namespace
+{
+const QColor SignatureOrange(0xf6, 0x74, 0x00);
+}
+
+SignatureBoxItem::SignatureBoxItem(const QRectF &box, QGraphicsItem *parent)
+    : QGraphicsObject(parent)
+    , m_size(box.size())
+{
+    setFlags(ItemIsMovable | ItemIsSelectable | ItemSendsGeometryChanges | ItemIsFocusable);
+    setAcceptHoverEvents(true);
+    setZValue(20); // over everything added, as the signature will be
+    setPos(box.topLeft());
+}
+
+QRectF SignatureBoxItem::pageRect() const
+{
+    if (const auto *page = qgraphicsitem_cast<const QGraphicsRectItem *>(parentItem()))
+        return page->rect();
+    return QRectF(QPointF(), QSizeF(1e6, 1e6));
+}
+
+void SignatureBoxItem::setSize(const QSizeF &size)
+{
+    // Not smaller than the label needs, nor past the page's edge.
+    const QRectF page = pageRect();
+    const QSizeF sized(std::clamp(size.width(), minimumSize().width(), std::max(minimumSize().width(), page.right() - pos().x())),
+                       std::clamp(size.height(), minimumSize().height(), std::max(minimumSize().height(), page.bottom() - pos().y())));
+    if (sized == m_size)
+        return;
+    prepareGeometryChange();
+    m_size = sized;
+    update();
+}
+
+QRectF SignatureBoxItem::boundingRect() const
+{
+    return QRectF(QPointF(0, 0), m_size);
+}
+
+QRectF SignatureBoxItem::handleRect() const
+{
+    const qreal s = std::max(6.0, std::min(m_size.width(), m_size.height()) * 0.15);
+    return QRectF(m_size.width() - s, m_size.height() - s, s, s);
+}
+
+void SignatureBoxItem::paint(QPainter *painter, const QStyleOptionGraphicsItem *option, QWidget *)
+{
+    const QRectF rect = boundingRect();
+    painter->fillRect(rect, QColor(SignatureOrange.red(), SignatureOrange.green(), SignatureOrange.blue(), 30));
+    QPen pen(SignatureOrange, 1.5, (option->state & QStyle::State_Selected) ? Qt::SolidLine : Qt::DashLine);
+    pen.setCosmetic(true);
+    painter->setPen(pen);
+    painter->setBrush(Qt::NoBrush);
+    painter->drawRect(rect);
+
+    QFont font = painter->font();
+    font.setPointSizeF(std::clamp(m_size.height() * 0.22, 5.0, 11.0));
+    painter->setFont(font);
+    painter->setPen(SignatureOrange.darker(130));
+    const QRectF label = rect.adjusted(4, 2, -4, -2);
+    const QString text = i18nc("@info on the box where a digital signature goes", "Digital signature\nDouble-click to sign");
+    painter->drawText(label, Qt::AlignCenter | Qt::TextWordWrap, text);
+
+    if (option->state & QStyle::State_Selected)
+        painter->fillRect(handleRect(), SignatureOrange);
+}
+
+void SignatureBoxItem::mousePressEvent(QGraphicsSceneMouseEvent *event)
+{
+    m_resizing = isSelected() && handleRect().contains(event->pos());
+    if (m_resizing) {
+        m_grabOffset = boundingRect().bottomRight() - event->pos();
+        event->accept();
+        return;
+    }
+    QGraphicsObject::mousePressEvent(event);
+}
+
+void SignatureBoxItem::mouseMoveEvent(QGraphicsSceneMouseEvent *event)
+{
+    if (!m_resizing) {
+        QGraphicsObject::mouseMoveEvent(event);
+        return;
+    }
+    // Any shape: signature fields come in all sizes.
+    const QPointF corner = event->pos() + m_grabOffset;
+    setSize(QSizeF(corner.x(), corner.y()));
+}
+
+void SignatureBoxItem::mouseReleaseEvent(QGraphicsSceneMouseEvent *event)
+{
+    m_resizing = false;
+    QGraphicsObject::mouseReleaseEvent(event);
+    if (std::exchange(m_signOnRelease, false)) {
+        // Only once the click is over: the signing dialog opening mid-click would leave
+        // the box holding the mouse, stuck, after the dialog closes.
+        ungrabMouse();
+        QMetaObject::invokeMethod(this, &SignatureBoxItem::signRequested, Qt::QueuedConnection);
+    }
+}
+
+void SignatureBoxItem::mouseDoubleClickEvent(QGraphicsSceneMouseEvent *event)
+{
+    event->accept();
+    m_signOnRelease = true;
+}
+
+void SignatureBoxItem::hoverMoveEvent(QGraphicsSceneHoverEvent *event)
+{
+    setCursor(isSelected() && handleRect().contains(event->pos()) ? Qt::SizeFDiagCursor : Qt::SizeAllCursor);
+    QGraphicsObject::hoverMoveEvent(event);
+}
+
+QVariant SignatureBoxItem::itemChange(GraphicsItemChange change, const QVariant &value)
+{
+    if (change == ItemPositionChange) {
+        // Kept whole on the page.
+        const QRectF page = pageRect();
+        const QPointF p = value.toPointF();
+        return QPointF(std::clamp(p.x(), page.left(), std::max(page.left(), page.right() - m_size.width())),
+                       std::clamp(p.y(), page.top(), std::max(page.top(), page.bottom() - m_size.height())));
+    }
     return QGraphicsObject::itemChange(change, value);
 }
