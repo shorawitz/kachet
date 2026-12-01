@@ -35,6 +35,25 @@
         </entry>
     </group>
 
+    <group name="Signing">
+        <entry name="NssDirectory" type="String">
+            <label>NSS certificate store folder (empty: ~/.pki/nssdb)</label>
+            <default></default>
+        </entry>
+        <entry name="SigningReason" type="String">
+            <label>Reason given in the last digital signature</label>
+            <default></default>
+        </entry>
+        <entry name="SigningLocation" type="String">
+            <label>Location given in the last digital signature</label>
+            <default></default>
+        </entry>
+        <entry name="SigningHandwriting" type="String">
+            <label>Handwritten signature shown in digital signatures: its file, "name" for the signer's name, empty if never chosen</label>
+            <default></default>
+        </entry>
+    </group>
+
     <group name="Saving">
         <entry name="CopySuffix" type="String">
             <label>Added to the name of a filled-in copy</label>

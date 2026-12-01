@@ -20,6 +20,8 @@ struct PdfInfo {
     int lockedFields = 0;
     // The PDF is digitally signed. Saving rewrites the file, which breaks those signatures.
     bool hasDigitalSignatures = false;
+    // Signature fields waiting for a digital signature.
+    int emptySignatureFields = 0;
 };
 
 PdfInfo inspectPdf(const QByteArray &pdf);

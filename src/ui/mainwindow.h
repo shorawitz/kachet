@@ -3,6 +3,7 @@
 
 #pragma once
 
+#include "digitalsigning.h"
 #include "signaturelibrary.h"
 
 #include <KXmlGuiWindow>
@@ -56,6 +57,12 @@ private:
     void setTextColor(const QColor &color);
     void showTextColor(const QColor &color); // the menu's swatch and tick
     void showSettings();
+    // Sign Digitally: choose where (a box, or an empty signature field), then sign a copy.
+    void signDigitally();
+    void signAt(int page, const QRectF &box, const QString &field);
+    // The certificates to sign with; offers to create one when there are none.
+    QList<DigitalSigning::Certificate> certificatesOrCreate();
+    void showSignatureStatus(const QByteArray &pdf);
     void applySettings();
     void addSignature();
     void importSignature();
@@ -79,4 +86,5 @@ private:
     QString m_savePath;  // where Save writes; empty until the first Save As
     QByteArray m_original;
     bool m_modified = false;
+    bool m_signed = false; // the open file carries digital signatures
 };

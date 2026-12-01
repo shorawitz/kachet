@@ -50,3 +50,15 @@ ecm_add_tests(
     printtest.cpp
     LINK_LIBRARIES kachetui Qt6::Test
 )
+
+# Real signatures, with a certificate made in a throwaway GnuPG home.
+ecm_add_tests(
+    digitalsigningtest.cpp
+    LINK_LIBRARIES kachetui PkgConfig::QPDF Qt6::Test
+)
+
+ecm_add_test(signflowtest.cpp
+    ${CMAKE_SOURCE_DIR}/src/kachet.qrc
+    TEST_NAME signflowtest
+    LINK_LIBRARIES kachetui PkgConfig::QPDF Qt6::Test
+)

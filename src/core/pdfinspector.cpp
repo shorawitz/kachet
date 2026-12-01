@@ -22,16 +22,25 @@ PdfInfo inspectPdf(const QByteArray &pdf)
         if (acroForm.isDictionary()) {
             const QPDFObjectHandle fields = acroForm.getKey("/Fields");
             info.hasFormFields = fields.isArray() && fields.getArrayNItems() > 0;
+            // One pass over the fields: fill-in ones (and how many their maker locked),
+            // signatures, and signature fields still waiting to be signed. Signed means a
+            // signature field holding a signature (/V), not just /SigFlags: forms often
+            // come with empty signature fields.
             for (QPDFFormFieldObjectHelper &field : QPDFAcroFormDocumentHelper(q).getFormFields()) {
                 const std::string type = field.getFieldType();
-                if (type == "/Sig" || (type == "/Btn" && field.isPushbutton()))
+                if (type == "/Sig") {
+                    if (field.getValue().isDictionary())
+                        info.hasDigitalSignatures = true;
+                    else
+                        ++info.emptySignatureFields;
+                    continue;
+                }
+                if (type == "/Btn" && field.isPushbutton())
                     continue;
                 ++info.fillInFields;
                 if (field.getFlags() & 1) // ReadOnly
                     ++info.lockedFields;
             }
-            const QPDFObjectHandle sigFlags = acroForm.getKey("/SigFlags");
-            info.hasDigitalSignatures = sigFlags.isInteger() && (sigFlags.getIntValue() & 1);
         }
         info.valid = true;
     } catch (const std::exception &e) {

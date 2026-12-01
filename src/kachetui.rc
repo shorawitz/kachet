@@ -2,7 +2,7 @@
 <!-- SPDX-FileCopyrightText: 2026 David Christensen -->
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
 <!DOCTYPE gui SYSTEM "kpartgui.dtd">
-<gui name="kachet" version="5">
+<gui name="kachet" version="6">
   <MenuBar>
     <Menu name="view">
       <Action name="show_pages"/>
@@ -19,6 +19,7 @@
       <Action name="add_text"/>
       <Action name="add_signature"/>
       <Action name="add_image"/>
+      <Action name="sign_digitally"/>
       <Separator/>
       <Action name="add_check"/>
       <Action name="add_cross"/>

@@ -29,8 +29,11 @@ private:
     QWidget *fillingInPage();
     QWidget *signaturesPage();
     QWidget *savingPage();
+    QWidget *signingPage();
+    void refreshCertificates();
     void refreshSignatures();
 
     SignatureLibrary &m_library;
     QListWidget *m_signatures = nullptr;
+    QListWidget *m_certificates = nullptr;
 };
