@@ -55,6 +55,7 @@ void TextOverlayItem::setFontSize(qreal size)
 
 void TextOverlayItem::startEditing()
 {
+    m_textBeforeEdit = toPlainText();
     setTextInteractionFlags(Qt::TextEditorInteraction);
     setFocus(Qt::MouseFocusReason);
     QTextCursor c = textCursor();
@@ -80,12 +81,13 @@ Overlay TextOverlayItem::toOverlay(int page) const
 void TextOverlayItem::focusOutEvent(QFocusEvent *event)
 {
     QGraphicsTextItem::focusOutEvent(event);
+    if (!isEditing())
+        return;
     setTextInteractionFlags(Qt::NoTextInteraction);
     QTextCursor c = textCursor();
     c.clearSelection();
     setTextCursor(c);
-    if (toPlainText().trimmed().isEmpty())
-        Q_EMIT emptied(this);
+    Q_EMIT editingFinished(this, m_textBeforeEdit);
 }
 
 void TextOverlayItem::mouseDoubleClickEvent(QGraphicsSceneMouseEvent *event)
@@ -110,6 +112,14 @@ ImageOverlayItem::ImageOverlayItem(const QImage &image, const QByteArray &key, q
 {
     setFlags(ItemIsMovable | ItemIsSelectable | ItemSendsGeometryChanges);
     setAcceptHoverEvents(true);
+}
+
+void ImageOverlayItem::setSize(const QSizeF &size)
+{
+    prepareGeometryChange();
+    m_size = size;
+    update();
+    Q_EMIT changed();
 }
 
 QRectF ImageOverlayItem::boundingRect() const
@@ -149,6 +159,7 @@ void ImageOverlayItem::mousePressEvent(QGraphicsSceneMouseEvent *event)
 {
     m_resizing = isSelected() && handleRect().contains(event->pos());
     if (m_resizing) {
+        m_sizeAtPress = m_size;
         event->accept();
         return;
     }
@@ -164,14 +175,13 @@ void ImageOverlayItem::mouseMoveEvent(QGraphicsSceneMouseEvent *event)
     // Resize from the bottom right corner, keeping the image's proportions.
     const qreal ratio = m_size.height() / m_size.width();
     const qreal width = std::max(12.0, event->pos().x());
-    prepareGeometryChange();
-    m_size = QSizeF(width, width * ratio);
-    update();
-    Q_EMIT changed();
+    setSize(QSizeF(width, width * ratio));
 }
 
 void ImageOverlayItem::mouseReleaseEvent(QGraphicsSceneMouseEvent *event)
 {
+    if (m_resizing && m_size != m_sizeAtPress)
+        Q_EMIT resized(this, m_sizeAtPress);
     m_resizing = false;
     QGraphicsObject::mouseReleaseEvent(event);
 }

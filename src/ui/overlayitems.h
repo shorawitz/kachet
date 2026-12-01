@@ -22,12 +22,14 @@ public:
     qreal fontSize() const { return m_fontSize; }
     void setFontSize(qreal size);
     void startEditing();
+    bool isEditing() const { return textInteractionFlags() != Qt::NoTextInteraction; }
     Overlay toOverlay(int page) const;
 
 Q_SIGNALS:
     void changed();
-    // Editing ended with nothing typed; the view removes the item.
-    void emptied(TextOverlayItem *item);
+    // Editing ended; `before` is the text it had when editing started. The view records
+    // the change for undo (or removes a new box that was left empty).
+    void editingFinished(TextOverlayItem *item, const QString &before);
 
 protected:
     void focusOutEvent(QFocusEvent *event) override;
@@ -39,6 +41,7 @@ private:
     // shows exactly; QFont pixel sizes are whole numbers.
     static constexpr qreal BaseSize = 100.0;
     qreal m_fontSize;
+    QString m_textBeforeEdit;
 };
 
 class ImageOverlayItem : public QGraphicsObject
@@ -50,12 +53,17 @@ public:
 
     ImageOverlayItem(const QImage &image, const QByteArray &key, qreal width, QGraphicsItem *parent = nullptr);
 
+    QSizeF size() const { return m_size; }
+    void setSize(const QSizeF &size);
+
     QRectF boundingRect() const override;
     void paint(QPainter *painter, const QStyleOptionGraphicsItem *option, QWidget *widget) override;
     Overlay toOverlay(int page) const;
 
 Q_SIGNALS:
     void changed();
+    // A drag on the corner handle ended; `before` is the size it started from.
+    void resized(ImageOverlayItem *item, const QSizeF &before);
 
 protected:
     void mousePressEvent(QGraphicsSceneMouseEvent *event) override;
@@ -71,4 +79,5 @@ private:
     QByteArray m_key;
     QSizeF m_size;
     bool m_resizing = false;
+    QSizeF m_sizeAtPress;
 };

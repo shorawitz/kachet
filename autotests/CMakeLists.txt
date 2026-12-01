@@ -21,3 +21,15 @@ ecm_add_tests(
     wysiwygtest.cpp
     LINK_LIBRARIES kachetui Qt6::Test
 )
+
+ecm_add_tests(
+    undotest.cpp
+    LINK_LIBRARIES kachetui Qt6::Test
+)
+
+# The window, with its real actions and shortcuts.
+ecm_add_test(mainwindowtest.cpp
+    ${CMAKE_SOURCE_DIR}/src/kachet.qrc
+    TEST_NAME mainwindowtest
+    LINK_LIBRARIES kachetui Qt6::Test
+)

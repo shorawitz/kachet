@@ -1,0 +1,103 @@
+// SPDX-FileCopyrightText: 2026 David Christensen
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+#pragma once
+
+#include <QHash>
+#include <QList>
+#include <QPointF>
+#include <QSizeF>
+#include <QString>
+#include <QUndoCommand>
+
+class QGraphicsItem;
+class ImageOverlayItem;
+class TextOverlayItem;
+
+// Every overlay stays in the scene for the life of the document; "removing" one hides it.
+// So the scene alone owns the items and no command ever deletes one or holds a dangling
+// pointer. The stack is cleared before the scene whenever a document closes.
+//
+// Commands built for a change the user already made on screen (a drag, typing) pass
+// alreadyDone = true, so pushing them doesn't apply the change a second time.
+
+class AddOverlayCommand : public QUndoCommand
+{
+public:
+    AddOverlayCommand(QGraphicsItem *item, const QString &text, bool alreadyDone);
+    void undo() override;
+    void redo() override;
+
+private:
+    QGraphicsItem *m_item;
+    bool m_skipRedo;
+};
+
+class RemoveOverlaysCommand : public QUndoCommand
+{
+public:
+    explicit RemoveOverlaysCommand(const QList<QGraphicsItem *> &items);
+    void undo() override;
+    void redo() override;
+
+private:
+    QList<QGraphicsItem *> m_items;
+};
+
+class MoveOverlaysCommand : public QUndoCommand
+{
+public:
+    MoveOverlaysCommand(const QHash<QGraphicsItem *, QPointF> &before, const QHash<QGraphicsItem *, QPointF> &after);
+    void undo() override;
+    void redo() override;
+
+private:
+    QHash<QGraphicsItem *, QPointF> m_before;
+    QHash<QGraphicsItem *, QPointF> m_after;
+    bool m_skipRedo = true;
+};
+
+class ResizeImageCommand : public QUndoCommand
+{
+public:
+    ResizeImageCommand(ImageOverlayItem *item, const QSizeF &before);
+    void undo() override;
+    void redo() override;
+
+private:
+    ImageOverlayItem *m_item;
+    QSizeF m_before;
+    QSizeF m_after;
+    bool m_skipRedo = true;
+};
+
+// Typing in an existing box; a box edited down to nothing is hidden, as if removed.
+class EditTextCommand : public QUndoCommand
+{
+public:
+    EditTextCommand(TextOverlayItem *item, const QString &before);
+    void undo() override;
+    void redo() override;
+
+private:
+    TextOverlayItem *m_item;
+    QString m_before;
+    QString m_after;
+    bool m_skipRedo = true;
+};
+
+// Ctrl+] / Ctrl+[ presses in a row on the same boxes undo together.
+class TextSizeCommand : public QUndoCommand
+{
+public:
+    TextSizeCommand(const QList<TextOverlayItem *> &items, qreal delta);
+    void undo() override;
+    void redo() override;
+    int id() const override { return 1; }
+    bool mergeWith(const QUndoCommand *other) override;
+
+private:
+    QList<TextOverlayItem *> m_items;
+    QList<qreal> m_before;
+    QList<qreal> m_after;
+};
