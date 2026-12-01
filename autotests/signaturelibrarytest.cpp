@@ -41,11 +41,53 @@ private Q_SLOTS:
         QVERIFY(qBlue(middle) > qRed(middle)); // blue ink stays blue
     }
 
+    void transparentPictureKeepsItsInk_data()
+    {
+        QTest::addColumn<QColor>("ink");
+        QTest::addColumn<QRgb>("background");
+        QTest::newRow("blue ink, see-through stored as black") << QColor(20, 50, 160) << qRgba(0, 0, 0, 0);
+        QTest::newRow("black ink, see-through stored as black") << QColor(Qt::black) << qRgba(0, 0, 0, 0);
+        QTest::newRow("red ink, see-through stored as white") << QColor(200, 30, 30) << qRgba(255, 255, 255, 0);
+    }
+
+    void transparentPictureKeepsItsInk()
+    {
+        // Signatures exported as PNGs come on a transparent background already.
+        QFETCH(QColor, ink);
+        QFETCH(QRgb, background);
+        QImage img(600, 200, QImage::Format_ARGB32);
+        img.fill(background);
+        QPainter p(&img);
+        p.setRenderHint(QPainter::Antialiasing);
+        p.setPen(QPen(ink, 6));
+        p.drawLine(40, 150, 560, 60);
+        p.end();
+        const QImage out = SignatureLibrary::clean(img);
+        QVERIFY2(!out.isNull(), "the signature was thrown away");
+        QVERIFY(out.width() > 500 && out.height() < 120); // trimmed to the stroke
+        const QColor middle = out.pixelColor(out.width() / 2, out.height() / 2);
+        QCOMPARE(middle.alpha(), 255);
+        QCOMPARE(middle.rgb(), ink.rgb()); // the ink keeps its colour
+        QCOMPARE(qAlpha(out.pixel(0, 0)), 0);
+    }
+
     void blankPageHasNoSignature()
     {
         QImage blank(400, 200, QImage::Format_RGB32);
         blank.fill(Qt::white);
         QVERIFY(SignatureLibrary::clean(blank).isNull());
+    }
+
+    void unusedNames()
+    {
+        QTemporaryDir dir;
+        SignatureLibrary lib(dir.path());
+        QCOMPARE(lib.unusedName(u"Signature"_s), u"Signature"_s);
+        QVERIFY(!lib.import(scan(), u"Signature"_s).isEmpty());
+        QVERIFY(lib.contains(u"Signature"_s));
+        QCOMPARE(lib.unusedName(u"Signature"_s), u"Signature 2"_s);
+        QVERIFY(!lib.import(scan(), u"Signature 2"_s).isEmpty());
+        QCOMPARE(lib.unusedName(u"Signature"_s), u"Signature 3"_s);
     }
 
     void importAndList()

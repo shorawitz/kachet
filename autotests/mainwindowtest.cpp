@@ -5,14 +5,17 @@
 #include "overlayreader.h"
 #include "overlaywriter.h"
 #include "pageview.h"
+#include "signaturelibrary.h"
 
 #include <KActionCollection>
 #include <KActionMenu>
+#include <KToolBarPopupAction>
 #include <KConfigGroup>
 #include <KLocalizedString>
 #include <KSharedConfig>
 
 #include <QApplication>
+#include <QDir>
 #include <QDockWidget>
 #include <QDragEnterEvent>
 #include <QFile>
@@ -293,6 +296,55 @@ private Q_SLOTS:
         QCOMPARE(window.pageView()->pageCount(), 1);
         QVERIFY(window.windowTitle().contains(u"dropped.pdf"_s));
         delete mime;
+    }
+
+    void addSignatureArrowPicksAnotherOrMakesANewOne()
+    {
+        // Two signatures in the (test) library: a wide black one and a narrow blue one.
+        QDir(SignatureLibrary::defaultDirectory()).removeRecursively();
+        SignatureLibrary library;
+        QImage wide(600, 200, QImage::Format_ARGB32);
+        wide.fill(Qt::transparent);
+        QPainter(&wide).fillRect(20, 90, 560, 14, Qt::black);
+        QImage narrow(300, 200, QImage::Format_ARGB32);
+        narrow.fill(Qt::transparent);
+        QPainter(&narrow).fillRect(20, 60, 260, 60, Qt::blue);
+        QVERIFY(!library.store(wide, u"DC Sig"_s).isEmpty());
+        QVERIFY(!library.store(narrow, u"Initials"_s).isEmpty());
+
+        QTemporaryDir dir;
+        const QString path = dir.filePath(u"form.pdf"_s);
+        {
+            QPdfWriter writer(path);
+            QPainter p(&writer);
+        }
+        MainWindow window;
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        QVERIFY(window.openFile(path));
+        auto *sign = qobject_cast<KToolBarPopupAction *>(window.actionCollection()->action(u"add_signature"_s));
+        QVERIFY(sign);
+        Q_EMIT sign->popupMenu()->aboutToShow();
+        QStringList items;
+        for (QAction *a : sign->popupMenu()->actions())
+            if (!a->isSeparator())
+                items << a->text().remove(u'&');
+        QCOMPARE(items, QStringList({u"DC Sig"_s, u"Initials"_s, u"Draw New Signature…"_s, u"New Signature from Image…"_s}));
+
+        // Pick "Initials" and place it: the narrow one lands, the wide one didn't.
+        sign->popupMenu()->actions().at(1)->trigger();
+        PageView *view = window.pageView();
+        const QGraphicsItem *page = view->scene()->items(Qt::AscendingOrder).constFirst();
+        QTest::mouseClick(view->viewport(), Qt::LeftButton, {}, view->mapFromScene(page->mapToScene(QPointF(200, 300))));
+        QCOMPARE(view->overlays().size(), 1);
+        const QSizeF placed = view->overlays().constFirst().rect.size();
+        // Trimmed on storing: Initials is about 268 x 68 (a quarter as tall as wide), DC Sig
+        // about 568 x 22.
+        QVERIFY2(placed.height() > placed.width() * 0.15, "the narrow Initials should have been placed");
+        // And it's now the one the button places.
+        Q_EMIT sign->popupMenu()->aboutToShow();
+        QVERIFY(sign->popupMenu()->actions().at(1)->isChecked());
+        QDir(SignatureLibrary::defaultDirectory()).removeRecursively();
     }
 };
 

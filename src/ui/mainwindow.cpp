@@ -22,6 +22,7 @@
 #include <KMessageWidget>
 #include <KRecentFilesAction>
 #include <KSelectAction>
+#include <KToolBarPopupAction>
 #include <KSharedConfig>
 #include <KStandardAction>
 
@@ -30,6 +31,7 @@
 #include <QCryptographicHash>
 #include <QDockWidget>
 #include <QDragEnterEvent>
+#include <QMenu>
 #include <QMimeData>
 #include <QPainter>
 #include <QPrintDialog>
@@ -183,12 +185,31 @@ void MainWindow::setupActions()
     ac->setDefaultShortcut(a, QKeySequence(Qt::CTRL | Qt::Key_T));
     connect(a, &QAction::triggered, m_view, &PageView::armText);
 
-    a = ac->addAction(u"add_signature"_s);
-    a->setText(i18n("Add &Signature"));
-    a->setIcon(QIcon::fromTheme(u"document-sign"_s));
-    a->setToolTip(i18n("Click on the page to place your signature"));
-    ac->setDefaultShortcut(a, QKeySequence(Qt::CTRL | Qt::Key_G));
-    connect(a, &QAction::triggered, this, &MainWindow::addSignature);
+    // On the toolbar a split button: click to place the current signature, or open the
+    // arrow to pick another one or make a new one.
+    auto *sign = new KToolBarPopupAction(QIcon::fromTheme(u"document-sign"_s), i18n("Add &Signature"), this);
+    sign->setPopupMode(KToolBarPopupAction::MenuButtonPopup);
+    sign->setToolTip(i18n("Click on the page to place your signature; the arrow picks another or makes a new one"));
+    ac->addAction(u"add_signature"_s, sign);
+    ac->setDefaultShortcut(sign, QKeySequence(Qt::CTRL | Qt::Key_G));
+    connect(sign, &QAction::triggered, this, &MainWindow::addSignature);
+    connect(sign->popupMenu(), &QMenu::aboutToShow, this, [this, sign] {
+        QMenu *menu = sign->popupMenu();
+        menu->clear();
+        for (const SignatureLibrary::Entry &e : m_signatures.entries()) {
+            QAction *pick = menu->addAction(QIcon(e.path), e.name);
+            pick->setCheckable(true);
+            pick->setChecked(e.path == m_lastSignature);
+            const QString path = e.path;
+            connect(pick, &QAction::triggered, this, [this, path] {
+                placeSignature(path);
+            });
+        }
+        if (!menu->isEmpty())
+            menu->addSeparator();
+        menu->addAction(actionCollection()->action(u"draw_signature"_s));
+        menu->addAction(actionCollection()->action(u"import_signature"_s));
+    });
 
     a = ac->addAction(u"add_check"_s);
     a->setText(i18n("Add &Check Mark"));
@@ -680,13 +701,23 @@ void MainWindow::importSignature()
     QImageReader reader(source);
     reader.setAutoTransform(true); // phone photos carry their rotation in EXIF
     const QImage image = reader.read();
+    if (image.isNull()) {
+        KMessageBox::error(this, i18n("Could not read %1 as a picture.", QFileInfo(source).fileName()));
+        return;
+    }
     bool ok = false;
-    const QString name = QInputDialog::getText(this, i18n("New Signature"), i18n("Name:"), QLineEdit::Normal, i18n("Signature"), &ok);
-    if (!ok)
+    const QString name = QInputDialog::getText(this, i18n("New Signature"), i18n("Name:"), QLineEdit::Normal, m_signatures.unusedName(i18n("Signature")), &ok).trimmed();
+    if (!ok || name.isEmpty())
+        return;
+    if (m_signatures.contains(name)
+        && KMessageBox::warningContinueCancel(this, i18n("A signature called “%1” already exists. Replace it?", name), QString(), KStandardGuiItem::overwrite())
+            != KMessageBox::Continue)
         return;
     const QString stored = m_signatures.import(image, name);
     if (stored.isEmpty()) {
-        KMessageBox::error(this, i18n("Could not find a signature in that image. Use dark ink on light paper, cropped close."));
+        KMessageBox::error(this,
+                           i18n("Could not find a signature in that picture. Use dark ink on light paper, cropped close, or a picture with a transparent "
+                                "background."));
         return;
     }
     refreshSignatureList();
