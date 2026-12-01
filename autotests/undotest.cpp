@@ -249,6 +249,39 @@ private Q_SLOTS:
         QCOMPARE(undo()->undoText(), u"Edit Text"_s);
     }
 
+    void pointerShowsWhatYouCanDo()
+    {
+        auto pointerAt = [this](qreal x, qreal y) {
+            QTest::mouseMove(view->viewport(), at(x, y));
+            return view->viewport()->cursor().shape();
+        };
+        view->armStamp(u"12/01/2026"_s, u"Add Date"_s);
+        QTest::mouseClick(view->viewport(), Qt::LeftButton, {}, at(300, 400));
+        view->armMark(u"✔"_s, u"Add Check Mark"_s);
+        QTest::mouseClick(view->viewport(), Qt::LeftButton, {}, at(150, 250));
+        view->armImage(signature(), "sig");
+        QTest::mouseClick(view->viewport(), Qt::LeftButton, {}, at(300, 600));
+        QTest::mouseClick(view->viewport(), Qt::LeftButton, {}, at(500, 100)); // deselect
+
+        QRectF date, mark;
+        for (const Overlay &o : view->overlays()) {
+            if (o.kind == Overlay::Kind::Text)
+                (o.font == Overlay::Font::ZapfDingbats ? mark : date) = o.rect;
+        }
+        QCOMPARE(pointerAt(date.center().x(), date.center().y()), Qt::SizeAllCursor);
+        QCOMPARE(pointerAt(mark.center().x(), mark.center().y()), Qt::SizeAllCursor);
+        QCOMPARE(pointerAt(300, 600), Qt::SizeAllCursor); // signature
+        QCOMPARE(pointerAt(500, 700), Qt::ArrowCursor); // empty page
+
+        // Double-click the date to edit it: an I-beam while typing, the move arrow after.
+        const QPoint centre = at(date.center().x(), date.center().y());
+        QTest::mouseDClick(view->viewport(), Qt::LeftButton, {}, centre);
+        QTest::mouseRelease(view->viewport(), Qt::LeftButton, {}, centre);
+        QCOMPARE(pointerAt(date.center().x(), date.center().y()), Qt::IBeamCursor);
+        QTest::mouseClick(view->viewport(), Qt::LeftButton, {}, at(500, 700));
+        QCOMPARE(pointerAt(date.center().x(), date.center().y()), Qt::SizeAllCursor);
+    }
+
     void closingClearsHistory()
     {
         view->armImage(signature(), "sig");
