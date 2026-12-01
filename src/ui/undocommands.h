@@ -3,6 +3,7 @@
 
 #pragma once
 
+#include <QColor>
 #include <QHash>
 #include <QList>
 #include <QPointF>
@@ -84,6 +85,19 @@ private:
     QString m_before;
     QString m_after;
     bool m_skipRedo = true;
+};
+
+class TextColorCommand : public QUndoCommand
+{
+public:
+    TextColorCommand(const QList<TextOverlayItem *> &items, const QColor &color);
+    void undo() override;
+    void redo() override;
+
+private:
+    QList<TextOverlayItem *> m_items;
+    QList<QColor> m_before;
+    QColor m_after;
 };
 
 // Ctrl+] / Ctrl+[ presses in a row on the same boxes undo together.

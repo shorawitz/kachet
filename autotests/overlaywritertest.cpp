@@ -161,6 +161,26 @@ private Q_SLOTS:
         QVERIFY2(qGray(shown.pixel(100, 120)) > 200, "below it should be white");
     }
 
+    void textIsDrawnInItsColour()
+    {
+        Overlay text;
+        text.text = u"MMMMM"_s;
+        text.fontSize = 30;
+        text.color = QColor(0x1a, 0x3d, 0x9c);
+        text.rect = QRectF(100, 100, 200, 40);
+        const OverlayWriter::Result r = OverlayWriter::write(makeForm(), {text});
+        QVERIFY2(r.ok, qPrintable(r.error));
+        const QImage shown = render(r.pdf);
+        int blue = 0;
+        for (int y = 100; y < 140; ++y)
+            for (int x = 100; x < 300; ++x) {
+                const QColor c = shown.pixelColor(x, y);
+                if (c.blue() > 120 && c.red() < 60 && c.green() < 90)
+                    ++blue;
+            }
+        QVERIFY2(blue > 200, qPrintable(u"%1 blue pixels"_s.arg(blue)));
+    }
+
     void winAnsiCoversCommonPunctuation()
     {
         QString unsupported;

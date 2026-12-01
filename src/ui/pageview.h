@@ -55,6 +55,10 @@ public:
     void removeSelected();
     void changeSelectedTextSize(qreal delta);
     qreal textSize() const { return m_textSize; }
+    // Recolours the selected text, dates and marks (one undo step), and is the colour
+    // new ones get either way.
+    void setTextColor(const QColor &color);
+    QColor textColor() const { return m_textColor; }
 
     qreal zoom() const { return m_zoom; }
     void setZoom(qreal zoom);
@@ -89,6 +93,7 @@ private:
     QList<QGraphicsRectItem *> m_pages;
     qreal m_zoom = 1.0;
     qreal m_textSize = 11.0;
+    QColor m_textColor = Qt::black;
     Tool m_tool = Tool::Select;
     QImage m_armedImage;
     QByteArray m_armedKey;

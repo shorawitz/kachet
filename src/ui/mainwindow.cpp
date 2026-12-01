@@ -9,6 +9,7 @@
 #include "pdfinspector.h"
 
 #include <KActionCollection>
+#include <KActionMenu>
 #include <KConfigGroup>
 #include <KFormat>
 #include <KLocalizedString>
@@ -19,7 +20,10 @@
 #include <KSharedConfig>
 #include <KStandardAction>
 
+#include <QActionGroup>
+#include <QColorDialog>
 #include <QCryptographicHash>
+#include <QPainter>
 #include <QFile>
 #include <QFileDialog>
 #include <QFileInfo>
@@ -40,6 +44,27 @@ namespace
 QString imageFilter()
 {
     return i18n("Images (*.png *.jpg *.jpeg *.webp *.bmp *.tif *.tiff)");
+}
+
+// Ballpoint blue: reads as signed in ink, and prints dark enough on any printer.
+const QColor InkBlue(0x1a, 0x3d, 0x9c);
+
+QIcon swatch(const QColor &color)
+{
+    QIcon icon;
+    for (int size : {16, 22, 32}) {
+        QPixmap pm(size, size);
+        pm.fill(Qt::transparent);
+        QPainter p(&pm);
+        p.setRenderHint(QPainter::Antialiasing);
+        p.setPen(QPen(QColor(0, 0, 0, 90), 1));
+        p.setBrush(color);
+        const qreal m = size * 0.15;
+        p.drawRoundedRect(QRectF(m, m, size - 2 * m, size - 2 * m), size * 0.15, size * 0.15);
+        p.end();
+        icon.addPixmap(pm);
+    }
+    return icon;
 }
 
 QByteArray keyFor(const QString &path)
@@ -81,6 +106,7 @@ MainWindow::MainWindow(QWidget *parent)
 
     setupActions();
     setupGUI(Default, u"kachetui.rc"_s);
+    setTextColor(QColor::fromString(KSharedConfig::openConfig()->group(u"General"_s).readEntry("TextColor", u"#000000"_s)));
     refreshSignatureList();
     updateActions();
     updateTitle();
@@ -187,6 +213,34 @@ void MainWindow::setupActions()
     a->setIcon(QIcon::fromTheme(u"edit-delete"_s));
     a->setToolTip(i18n("Remove the selected text or image (Delete)"));
     connect(a, &QAction::triggered, m_view, &PageView::removeSelected);
+
+    // Text Colour: black, ballpoint blue, or any colour; the menu's icon shows the current one.
+    m_textColor = new KActionMenu(i18n("Text &Colour"), this);
+    m_textColor->setPopupMode(QToolButton::InstantPopup);
+    m_textColor->setToolTip(i18n("Colour of the selected text and marks, and of new ones"));
+    ac->addAction(u"text_color"_s, m_textColor);
+    auto *colors = new QActionGroup(this);
+    for (const auto &[label, color] : {std::pair{i18n("&Black"), QColor(Qt::black)}, std::pair{i18n("B&lue"), InkBlue}}) {
+        QAction *choice = new QAction(swatch(color), label, colors);
+        choice->setCheckable(true);
+        choice->setData(color);
+        const QColor c = color;
+        connect(choice, &QAction::triggered, this, [this, c] { setTextColor(c); });
+        m_textColor->addAction(choice);
+        m_colorChoices.append(choice);
+    }
+    QAction *other = new QAction(i18n("&Other Colour…"), colors);
+    other->setCheckable(true);
+    connect(other, &QAction::triggered, this, [this] {
+        const QColor picked = QColorDialog::getColor(m_view->textColor(), this, i18n("Text Colour"));
+        if (picked.isValid())
+            setTextColor(picked);
+        else
+            setTextColor(m_view->textColor()); // put the tick back where it was
+    });
+    m_textColor->addSeparator();
+    m_textColor->addAction(other);
+    m_colorChoices.append(other);
 
     a = ac->addAction(u"text_bigger"_s);
     a->setText(i18n("&Bigger Text"));
@@ -375,7 +429,7 @@ void MainWindow::updateTitle()
 void MainWindow::updateActions()
 {
     const bool open = !m_original.isEmpty();
-    for (const char *name : {"file_save", "file_save_as", "file_close", "add_text", "add_signature", "add_image", "add_check", "add_cross", "add_date", "remove_overlay",
+    for (const char *name : {"file_save", "file_save_as", "file_close", "add_text", "add_signature", "add_image", "add_check", "add_cross", "add_date", "remove_overlay", "text_color",
                              "text_bigger", "text_smaller", "view_zoom_in", "view_zoom_out", "view_fit_to_width"}) {
         if (QAction *a = actionCollection()->action(QLatin1String(name)))
             a->setEnabled(open);
@@ -398,6 +452,21 @@ void MainWindow::refreshSignatureList()
     plugActionList(u"signature_list"_s, m_signatureActions);
     if (m_lastSignature.isEmpty() && !m_signatureActions.isEmpty())
         m_lastSignature = m_signatures.entries().constFirst().path;
+}
+
+void MainWindow::setTextColor(const QColor &color)
+{
+    const QColor c = color.isValid() ? color : QColor(Qt::black);
+    m_view->setTextColor(c);
+    m_textColor->setIcon(swatch(c));
+    QAction *match = m_colorChoices.constLast(); // "Other" unless it's a preset
+    for (QAction *choice : std::as_const(m_colorChoices))
+        if (choice->data().value<QColor>() == c)
+            match = choice;
+    match->setChecked(true);
+    KConfigGroup general = KSharedConfig::openConfig()->group(u"General"_s);
+    general.writeEntry("TextColor", c.name());
+    general.sync();
 }
 
 void MainWindow::addDate()

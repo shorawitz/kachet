@@ -11,6 +11,7 @@
 #include <QUrl>
 
 class KMessageWidget;
+class KActionMenu;
 class KRecentFilesAction;
 class KSelectAction;
 class PageView;
@@ -42,6 +43,7 @@ private:
     void updateActions();
 
     void addDate();
+    void setTextColor(const QColor &color);
     void addSignature();
     void importSignature();
     void addImage();
@@ -53,6 +55,8 @@ private:
     QLabel *m_zoomLabel = nullptr;
     KRecentFilesAction *m_recent = nullptr;
     KSelectAction *m_dateFormat = nullptr;
+    KActionMenu *m_textColor = nullptr;
+    QList<QAction *> m_colorChoices; // black, blue, other
     QList<QAction *> m_signatureActions;
     SignatureLibrary m_signatures;
     QString m_lastSignature;
