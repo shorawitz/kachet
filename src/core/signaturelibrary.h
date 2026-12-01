@@ -25,13 +25,19 @@ public:
 
     // Cleans up a scan or photo and stores it. Returns the new entry's path, or empty on failure.
     QString import(const QImage &source, const QString &name);
+    // Stores a signature drawn on a transparent background: trimmed and size-capped.
+    QString store(const QImage &drawn, const QString &name);
     bool remove(const QString &name);
 
     // A scan or photo of a signature made ready to place: the paper turns transparent,
     // the ink keeps its color, the edges are trimmed and the size is capped, so the
     // image adds only a few kilobytes to a PDF.
     static QImage clean(const QImage &source, int maxWidth = 900);
+    // Crops a transparent image to its ink (plus a little margin) and caps its width.
+    static QImage trim(const QImage &transparent, int maxWidth = 900);
 
 private:
+    QString save(const QImage &image, const QString &name);
+
     QString m_directory;
 };

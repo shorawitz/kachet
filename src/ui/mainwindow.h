@@ -46,6 +46,7 @@ private:
     void setTextColor(const QColor &color);
     void addSignature();
     void importSignature();
+    void drawSignature();
     void addImage();
     void refreshSignatureList();
     void placeSignature(const QString &path);

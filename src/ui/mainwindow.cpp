@@ -7,6 +7,7 @@
 #include "overlaywriter.h"
 #include "pageview.h"
 #include "pdfinspector.h"
+#include "signaturepad.h"
 
 #include <KActionCollection>
 #include <KActionMenu>
@@ -197,6 +198,12 @@ void MainWindow::setupActions()
         group.writeEntry("DateFormat", index);
         group.sync();
     });
+
+    a = ac->addAction(u"draw_signature"_s);
+    a->setText(i18n("&Draw New Signature…"));
+    a->setIcon(QIcon::fromTheme(u"draw-freehand"_s));
+    a->setToolTip(i18n("Sign with the mouse or a pen tablet"));
+    connect(a, &QAction::triggered, this, &MainWindow::drawSignature);
 
     a = ac->addAction(u"import_signature"_s);
     a->setText(i18n("&New Signature from Image…"));
@@ -479,7 +486,16 @@ void MainWindow::addDate()
 void MainWindow::addSignature()
 {
     if (m_lastSignature.isEmpty() || !QFileInfo::exists(m_lastSignature)) {
-        importSignature();
+        // No signature yet: draw one, or use a scan or photo of one.
+        const auto answer = KMessageBox::questionTwoActionsCancel(this,
+                                                                  i18n("You don't have a signature yet. Draw one with the mouse or a pen, or use a picture of it?"),
+                                                                  i18n("Add Signature"),
+                                                                  KGuiItem(i18n("Draw It"), u"draw-freehand"_s),
+                                                                  KGuiItem(i18n("Use a Picture…"), u"document-import"_s));
+        if (answer == KMessageBox::PrimaryAction)
+            drawSignature();
+        else if (answer == KMessageBox::SecondaryAction)
+            importSignature();
         return;
     }
     placeSignature(m_lastSignature);
@@ -493,6 +509,16 @@ void MainWindow::placeSignature(const QString &path)
     m_lastSignature = path;
     m_view->armImage(image, keyFor(path));
     statusBar()->showMessage(i18n("Click where the signature goes. Drag its corner to resize it."), 6000);
+}
+
+void MainWindow::drawSignature()
+{
+    DrawSignatureDialog dialog(m_signatures, this);
+    if (dialog.exec() != QDialog::Accepted)
+        return;
+    refreshSignatureList();
+    if (!m_original.isEmpty())
+        placeSignature(dialog.savedPath());
 }
 
 void MainWindow::importSignature()

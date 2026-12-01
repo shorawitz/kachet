@@ -31,13 +31,7 @@ QList<SignatureLibrary::Entry> SignatureLibrary::entries() const
 
 QString SignatureLibrary::import(const QImage &source, const QString &name)
 {
-    const QImage cleaned = clean(source);
-    QString safe = name.trimmed();
-    safe.replace(QLatin1Char('/'), QLatin1Char('-'));
-    if (cleaned.isNull() || safe.isEmpty() || !QDir().mkpath(m_directory))
-        return {};
-    const QString path = m_directory + QLatin1Char('/') + safe + QStringLiteral(".png");
-    return cleaned.save(path, "PNG") ? path : QString();
+    return save(clean(source), name);
 }
 
 bool SignatureLibrary::remove(const QString &name)
@@ -62,7 +56,6 @@ QImage SignatureLibrary::clean(const QImage &source, int maxWidth)
     const int inkEdge = std::max(0, paper - 140); // fully opaque at or below this
     const int paperEdge = std::max(inkEdge + 1, paper - 40); // fully transparent at or above this
 
-    int left = img.width(), top = img.height(), right = -1, bottom = -1;
     for (int y = 0; y < img.height(); ++y) {
         auto *line = reinterpret_cast<QRgb *>(img.scanLine(y));
         for (int x = 0; x < img.width(); ++x) {
@@ -71,7 +64,19 @@ QImage SignatureLibrary::clean(const QImage &source, int maxWidth)
             int a = g <= inkEdge ? 255 : g >= paperEdge ? 0 : 255 * (paperEdge - g) / (paperEdge - inkEdge);
             a = a * qAlpha(p) / 255;
             line[x] = qRgba(qRed(p), qGreen(p), qBlue(p), a);
-            if (a > 24) {
+        }
+    }
+    return trim(img, maxWidth);
+}
+
+QImage SignatureLibrary::trim(const QImage &source, int maxWidth)
+{
+    const QImage img = source.convertToFormat(QImage::Format_ARGB32);
+    int left = img.width(), top = img.height(), right = -1, bottom = -1;
+    for (int y = 0; y < img.height(); ++y) {
+        const auto *line = reinterpret_cast<const QRgb *>(img.constScanLine(y));
+        for (int x = 0; x < img.width(); ++x) {
+            if (qAlpha(line[x]) > 24) {
                 left = std::min(left, x);
                 right = std::max(right, x);
                 top = std::min(top, y);
@@ -88,4 +93,19 @@ QImage SignatureLibrary::clean(const QImage &source, int maxWidth)
     if (trimmed.width() > maxWidth)
         trimmed = trimmed.scaledToWidth(maxWidth, Qt::SmoothTransformation);
     return trimmed;
+}
+
+QString SignatureLibrary::store(const QImage &drawn, const QString &name)
+{
+    return save(trim(drawn), name);
+}
+
+QString SignatureLibrary::save(const QImage &image, const QString &name)
+{
+    QString safe = name.trimmed();
+    safe.replace(QLatin1Char('/'), QLatin1Char('-'));
+    if (image.isNull() || safe.isEmpty() || !QDir().mkpath(m_directory))
+        return {};
+    const QString path = m_directory + QLatin1Char('/') + safe + QStringLiteral(".png");
+    return image.save(path, "PNG") ? path : QString();
 }
