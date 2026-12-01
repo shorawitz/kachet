@@ -1,0 +1,21 @@
+// SPDX-FileCopyrightText: 2026 David Christensen
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+#pragma once
+
+#include <QByteArray>
+#include <QString>
+
+// What Kachet needs to know about a file before the user starts adding to it.
+struct PdfInfo {
+    bool valid = false;
+    QString error;
+    int pageCount = 0;
+    // The PDF has real fill-in fields (AcroForm). Kachet still works, but the fields
+    // themselves are the better place for typed answers.
+    bool hasFormFields = false;
+    // The PDF is digitally signed. Saving rewrites the file, which breaks those signatures.
+    bool hasDigitalSignatures = false;
+};
+
+PdfInfo inspectPdf(const QByteArray &pdf);

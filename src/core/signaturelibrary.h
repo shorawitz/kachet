@@ -1,0 +1,37 @@
+// SPDX-FileCopyrightText: 2026 David Christensen
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+#pragma once
+
+#include <QImage>
+#include <QList>
+#include <QString>
+
+// The user's saved signatures (and initials), kept as small transparent PNGs in
+// ~/.local/share/kachet/signatures so they are ready for any document.
+class SignatureLibrary
+{
+public:
+    struct Entry {
+        QString name; // file name without .png
+        QString path;
+    };
+
+    explicit SignatureLibrary(const QString &directory = defaultDirectory());
+
+    static QString defaultDirectory();
+
+    QList<Entry> entries() const;
+
+    // Cleans up a scan or photo and stores it. Returns the new entry's path, or empty on failure.
+    QString import(const QImage &source, const QString &name);
+    bool remove(const QString &name);
+
+    // A scan or photo of a signature made ready to place: the paper turns transparent,
+    // the ink keeps its color, the edges are trimmed and the size is capped, so the
+    // image adds only a few kilobytes to a PDF.
+    static QImage clean(const QImage &source, int maxWidth = 900);
+
+private:
+    QString m_directory;
+};

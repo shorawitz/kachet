@@ -1,0 +1,77 @@
+// SPDX-FileCopyrightText: 2026 David Christensen
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+#pragma once
+
+#include "overlay.h"
+
+#include <QGraphicsView>
+#include <QList>
+#include <QTimer>
+
+#include <memory>
+
+namespace Poppler
+{
+class Document;
+}
+class QGraphicsRectItem;
+class TextOverlayItem;
+
+// Shows the PDF's pages one under the other, with the user's overlays on top.
+// Scene units are PDF points, so overlay positions need no conversion when saving.
+class PageView : public QGraphicsView
+{
+    Q_OBJECT
+public:
+    explicit PageView(QWidget *parent = nullptr);
+    ~PageView() override;
+
+    bool load(const QByteArray &pdf, QString *error);
+    void clear();
+    bool isEmpty() const { return m_pages.isEmpty(); }
+
+    QList<Overlay> overlays() const;
+    bool hasOverlays() const;
+
+    // The next click on a page places a text box / this image there.
+    void armText();
+    void armImage(const QImage &image, const QByteArray &key);
+    void disarm();
+
+    void removeSelected();
+    void changeSelectedTextSize(qreal delta);
+    qreal textSize() const { return m_textSize; }
+
+    qreal zoom() const { return m_zoom; }
+    void setZoom(qreal zoom);
+    void zoomIn();
+    void zoomOut();
+    void fitWidth();
+
+Q_SIGNALS:
+    void modified();
+    void zoomChanged(qreal zoom);
+
+protected:
+    void mousePressEvent(QMouseEvent *event) override;
+    void keyPressEvent(QKeyEvent *event) override;
+    void wheelEvent(QWheelEvent *event) override;
+
+private:
+    enum class Tool { Select, Text, Image };
+
+    void layoutPages();
+    void renderPages();
+    int pageAt(QPointF scenePos, QPointF *pagePos) const;
+    TextOverlayItem *addText(int page, QPointF pos);
+
+    std::unique_ptr<Poppler::Document> m_document;
+    QList<QGraphicsRectItem *> m_pages;
+    qreal m_zoom = 1.0;
+    qreal m_textSize = 11.0;
+    Tool m_tool = Tool::Select;
+    QImage m_armedImage;
+    QByteArray m_armedKey;
+    QTimer m_renderTimer;
+};

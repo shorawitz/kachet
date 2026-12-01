@@ -1,0 +1,61 @@
+// SPDX-FileCopyrightText: 2026 David Christensen
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+#pragma once
+
+#include "signaturelibrary.h"
+
+#include <KXmlGuiWindow>
+
+#include <QByteArray>
+#include <QUrl>
+
+class KMessageWidget;
+class KRecentFilesAction;
+class PageView;
+class QAction;
+class QLabel;
+
+class MainWindow : public KXmlGuiWindow
+{
+    Q_OBJECT
+public:
+    explicit MainWindow(QWidget *parent = nullptr);
+
+    bool openFile(const QString &path);
+    PageView *pageView() const { return m_view; }
+
+protected:
+    bool queryClose() override;
+
+private:
+    void setupActions();
+    void open();
+    bool save();
+    bool saveAs();
+    bool writeTo(const QString &path);
+    void closeDocument();
+    bool confirmDiscard();
+    void setModified(bool modified);
+    void updateTitle();
+    void updateActions();
+
+    void addSignature();
+    void importSignature();
+    void addImage();
+    void refreshSignatureList();
+    void placeSignature(const QString &path);
+
+    PageView *m_view = nullptr;
+    KMessageWidget *m_notice = nullptr;
+    QLabel *m_zoomLabel = nullptr;
+    KRecentFilesAction *m_recent = nullptr;
+    QList<QAction *> m_signatureActions;
+    SignatureLibrary m_signatures;
+    QString m_lastSignature;
+
+    QString m_path;      // the file that was opened; never written unless the user picks it
+    QString m_savePath;  // where Save writes; empty until the first Save As
+    QByteArray m_original;
+    bool m_modified = false;
+};

@@ -1,0 +1,268 @@
+// SPDX-FileCopyrightText: 2026 David Christensen
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+#include "overlaywriter.h"
+#include "pagegeometry.h"
+
+#include <QCryptographicHash>
+#include <QHash>
+
+#include <qpdf/QPDF.hh>
+#include <qpdf/QPDFPageDocumentHelper.hh>
+#include <qpdf/QPDFPageObjectHelper.hh>
+#include <qpdf/QPDFWriter.hh>
+
+#include <exception>
+#include <map>
+
+namespace
+{
+QByteArray num(qreal v)
+{
+    if (qAbs(v) < 0.00005)
+        return "0";
+    QByteArray s = QByteArray::number(v, 'f', 4);
+    while (s.endsWith('0'))
+        s.chop(1);
+    if (s.endsWith('.'))
+        s.chop(1);
+    return s;
+}
+
+QByteArray matrix(const QTransform &m)
+{
+    return num(m.m11()) + ' ' + num(m.m12()) + ' ' + num(m.m21()) + ' ' + num(m.m22()) + ' ' + num(m.dx()) + ' ' + num(m.dy());
+}
+
+std::string bytes(const QByteArray &b)
+{
+    return std::string(b.constData(), size_t(b.size()));
+}
+
+QByteArray imageKey(const Overlay &o)
+{
+    if (!o.imageKey.isEmpty())
+        return o.imageKey;
+    const QImage img = o.image.convertToFormat(QImage::Format_ARGB32);
+    return QCryptographicHash::hash(QByteArrayView(img.constBits(), img.sizeInBytes()), QCryptographicHash::Sha1);
+}
+
+// One image XObject (gray or RGB) plus a soft mask when the image has transparency.
+// The data goes in raw; QPDFWriter compresses it with Flate.
+QPDFObjectHandle makeImage(QPDF &pdf, const QImage &source)
+{
+    const QImage img = source.convertToFormat(QImage::Format_ARGB32);
+    const int w = img.width();
+    const int h = img.height();
+
+    bool gray = true;
+    bool transparent = false;
+    for (int y = 0; y < h && (gray || !transparent); ++y) {
+        const auto *line = reinterpret_cast<const QRgb *>(img.constScanLine(y));
+        for (int x = 0; x < w; ++x) {
+            const QRgb p = line[x];
+            if (qRed(p) != qGreen(p) || qGreen(p) != qBlue(p))
+                gray = false;
+            if (qAlpha(p) != 255)
+                transparent = true;
+        }
+    }
+
+    QByteArray color;
+    QByteArray alpha;
+    color.reserve(w * h * (gray ? 1 : 3));
+    alpha.reserve(transparent ? w * h : 0);
+    for (int y = 0; y < h; ++y) {
+        const auto *line = reinterpret_cast<const QRgb *>(img.constScanLine(y));
+        for (int x = 0; x < w; ++x) {
+            const QRgb p = line[x];
+            if (gray) {
+                color.append(char(qRed(p)));
+            } else {
+                color.append(char(qRed(p)));
+                color.append(char(qGreen(p)));
+                color.append(char(qBlue(p)));
+            }
+            if (transparent)
+                alpha.append(char(qAlpha(p)));
+        }
+    }
+
+    auto dictFor = [&](QPDFObjectHandle stream, const char *colorSpace) {
+        QPDFObjectHandle d = stream.getDict();
+        d.replaceKey("/Type", QPDFObjectHandle::newName("/XObject"));
+        d.replaceKey("/Subtype", QPDFObjectHandle::newName("/Image"));
+        d.replaceKey("/Width", QPDFObjectHandle::newInteger(w));
+        d.replaceKey("/Height", QPDFObjectHandle::newInteger(h));
+        d.replaceKey("/ColorSpace", QPDFObjectHandle::newName(colorSpace));
+        d.replaceKey("/BitsPerComponent", QPDFObjectHandle::newInteger(8));
+        return d;
+    };
+
+    QPDFObjectHandle image = pdf.newStream(bytes(color));
+    QPDFObjectHandle dict = dictFor(image, gray ? "/DeviceGray" : "/DeviceRGB");
+    if (transparent) {
+        QPDFObjectHandle mask = pdf.newStream(bytes(alpha));
+        dictFor(mask, "/DeviceGray");
+        dict.replaceKey("/SMask", mask);
+    }
+    return image;
+}
+
+QPDFObjectHandle resourcesOf(QPDFPageObjectHelper &page)
+{
+    // Resources may be shared with other pages or inherited from the page tree. Adding our
+    // uniquely named entries to the shared dictionary is harmless and keeps the file small.
+    QPDFObjectHandle res = page.getAttribute("/Resources", false);
+    if (!res.isDictionary()) {
+        res = QPDFObjectHandle::newDictionary();
+        page.getObjectHandle().replaceKey("/Resources", res);
+    }
+    return res;
+}
+
+QPDFObjectHandle subDictionary(QPDFObjectHandle res, const char *key)
+{
+    QPDFObjectHandle d = res.getKey(key);
+    if (!d.isDictionary()) {
+        d = QPDFObjectHandle::newDictionary();
+        res.replaceKey(key, d);
+    }
+    return d;
+}
+
+// /Rotate is inheritable, so look up the page tree.
+int rotationOf(QPDFPageObjectHelper &page)
+{
+    const QPDFObjectHandle r = page.getAttribute("/Rotate", false);
+    return r.isNumber() ? int(r.getNumericValue()) : 0;
+}
+
+PageGeometry geometryOf(QPDFPageObjectHelper &page)
+{
+    const QPDFObjectHandle box = page.getCropBox(false, false);
+    const auto r = box.getArrayAsRectangle();
+    return PageGeometry::fromBox(r.llx, r.lly, r.urx, r.ury, rotationOf(page));
+}
+} // namespace
+
+QByteArray OverlayWriter::encodeWinAnsi(const QString &text, QString *unsupported)
+{
+    // WinAnsi matches Latin-1 except for 0x80-0x9F, which hold these characters.
+    static const QHash<char16_t, uchar> extra = {
+        {u'€', 0x80}, {u'‚', 0x82}, {u'ƒ', 0x83}, {u'„', 0x84}, {u'…', 0x85}, {u'†', 0x86}, {u'‡', 0x87},
+        {u'ˆ', 0x88}, {u'‰', 0x89}, {u'Š', 0x8A}, {u'‹', 0x8B}, {u'Œ', 0x8C}, {u'Ž', 0x8E}, {u'‘', 0x91},
+        {u'’', 0x92}, {u'“', 0x93}, {u'”', 0x94}, {u'•', 0x95}, {u'–', 0x96}, {u'—', 0x97}, {u'˜', 0x98},
+        {u'™', 0x99}, {u'š', 0x9A}, {u'›', 0x9B}, {u'œ', 0x9C}, {u'ž', 0x9E}, {u'Ÿ', 0x9F},
+    };
+    QByteArray out;
+    out.reserve(text.size());
+    for (const QChar c : text) {
+        const char16_t u = c.unicode();
+        if ((u >= 0x20 && u < 0x7F) || (u >= 0xA0 && u <= 0xFF)) {
+            out.append(char(u));
+        } else if (const auto it = extra.constFind(u); it != extra.constEnd()) {
+            out.append(char(*it));
+        } else {
+            out.append('?');
+            if (unsupported && !unsupported->contains(c))
+                unsupported->append(c);
+        }
+    }
+    return out;
+}
+
+OverlayWriter::Result OverlayWriter::write(const QByteArray &originalPdf, const QList<Overlay> &overlays)
+{
+    Result result;
+    try {
+        QPDF pdf;
+        pdf.setSuppressWarnings(true);
+        pdf.processMemoryFile("original", originalPdf.constData(), size_t(originalPdf.size()));
+        std::vector<QPDFPageObjectHelper> pages = QPDFPageDocumentHelper(pdf).getAllPages();
+
+        QHash<int, QList<const Overlay *>> byPage;
+        for (const Overlay &o : overlays) {
+            if (o.page < 0 || o.page >= int(pages.size())) {
+                result.error = QStringLiteral("An overlay is on page %1, but the document has %2 pages.").arg(o.page + 1).arg(pages.size());
+                return result;
+            }
+            byPage[o.page].append(&o);
+        }
+
+        // Shared by every page: one font object, one image object per distinct image.
+        QPDFObjectHandle font;
+        QHash<QByteArray, QPDFObjectHandle> images;
+
+        for (auto it = byPage.constBegin(); it != byPage.constEnd(); ++it) {
+            QPDFPageObjectHelper &page = pages[size_t(it.key())];
+            const PageGeometry geometry = geometryOf(page);
+            QPDFObjectHandle res = resourcesOf(page);
+            int suffix = 0;
+            std::map<QByteArray, std::string> namesOnPage; // image key or "font" -> resource name
+
+            QByteArray content = "/Kachet BMC\n";
+            for (const Overlay *o : it.value()) {
+                const QByteArray m = matrix(geometry.overlayMatrix(o->rect));
+                if (o->kind == Overlay::Kind::Image) {
+                    if (o->image.isNull())
+                        continue;
+                    const QByteArray key = imageKey(*o);
+                    if (!images.contains(key))
+                        images.insert(key, makeImage(pdf, o->image));
+                    std::string &name = namesOnPage[key];
+                    if (name.empty()) {
+                        name = res.getUniqueResourceName("/KcIm", suffix);
+                        subDictionary(res, "/XObject").replaceKey(name, images.value(key));
+                    }
+                    content += "q " + m + " cm " + num(o->rect.width()) + " 0 0 " + num(o->rect.height()) + " 0 0 cm " + QByteArray::fromStdString(name) + " Do Q\n";
+                } else {
+                    if (o->text.isEmpty())
+                        continue;
+                    if (!font.isInitialized()) {
+                        font = pdf.makeIndirectObject(QPDFObjectHandle::newDictionary({
+                            {"/Type", QPDFObjectHandle::newName("/Font")},
+                            {"/Subtype", QPDFObjectHandle::newName("/Type1")},
+                            {"/BaseFont", QPDFObjectHandle::newName("/Helvetica")},
+                            {"/Encoding", QPDFObjectHandle::newName("/WinAnsiEncoding")},
+                        }));
+                    }
+                    std::string &name = namesOnPage["font"];
+                    if (name.empty()) {
+                        name = res.getUniqueResourceName("/KcF", suffix);
+                        subDictionary(res, "/Font").replaceKey(name, font);
+                    }
+                    const qreal size = o->fontSize;
+                    content += "q " + m + " cm BT " + QByteArray::fromStdString(name) + ' ' + num(size) + " Tf " + num(size * o->lineHeight) + " TL ";
+                    content += num(o->color.redF()) + ' ' + num(o->color.greenF()) + ' ' + num(o->color.blueF()) + " rg ";
+                    content += "0 " + num(o->rect.height() - size * o->ascent) + " Td";
+                    const QStringList lines = o->text.split(QLatin1Char('\n'));
+                    for (qsizetype i = 0; i < lines.size(); ++i) {
+                        const QByteArray encoded = encodeWinAnsi(lines.at(i), &result.unsupportedCharacters);
+                        content += (i == 0 ? " <" : " T* <") + encoded.toHex() + "> Tj";
+                    }
+                    content += " ET Q\n";
+                }
+            }
+            content += "EMC\n";
+
+            // Wrap the existing page in q ... Q so whatever state it leaves behind
+            // can't move or recolor what we add after it.
+            page.addPageContents(pdf.newStream("q\n"), true);
+            page.addPageContents(pdf.newStream("Q\n"), false);
+            page.addPageContents(pdf.newStream(bytes(content)), false);
+        }
+
+        QPDFWriter writer(pdf);
+        writer.setOutputMemory();
+        writer.setObjectStreamMode(qpdf_o_generate);
+        writer.setCompressStreams(true);
+        writer.write();
+        const std::shared_ptr<Buffer> buffer = writer.getBufferSharedPointer();
+        result.pdf = QByteArray(reinterpret_cast<const char *>(buffer->getBuffer()), qsizetype(buffer->getSize()));
+        result.ok = true;
+    } catch (const std::exception &e) {
+        result.error = QString::fromUtf8(e.what());
+    }
+    return result;
+}

@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Kachet
+GenericName=PDF Form Filler
+Comment=Fill in and sign PDF forms without making them bigger
+Exec=kachet %f
+Icon=io.github.shorawitz.Kachet
+Terminal=false
+Categories=Qt;KDE;Office;
+MimeType=application/pdf;

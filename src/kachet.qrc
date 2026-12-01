@@ -1,0 +1,9 @@
+<!DOCTYPE RCC>
+<RCC version="1.0">
+  <qresource prefix="/kxmlgui5/kachet">
+    <file>kachetui.rc</file>
+  </qresource>
+  <qresource prefix="/icons">
+    <file alias="kachet.svg">../icons/sc-apps-io.github.shorawitz.Kachet.svg</file>
+  </qresource>
+</RCC>

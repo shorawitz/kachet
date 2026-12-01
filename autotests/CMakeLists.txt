@@ -1,0 +1,23 @@
+# SPDX-FileCopyrightText: 2026 David Christensen
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+include(ECMAddTests)
+find_package(Qt6 ${QT_MIN_VERSION} REQUIRED COMPONENTS Test)
+
+ecm_add_tests(
+    pagegeometrytest.cpp
+    signaturelibrarytest.cpp
+    LINK_LIBRARIES kachetcore Qt6::Test
+)
+
+# Checks the written PDF by drawing it with Poppler, the way a viewer would.
+ecm_add_tests(
+    overlaywritertest.cpp
+    LINK_LIBRARIES kachetcore PkgConfig::POPPLER_QT6 Qt6::Test
+)
+
+# The editor's text and the saved PDF's text must line up.
+ecm_add_tests(
+    wysiwygtest.cpp
+    LINK_LIBRARIES kachetui Qt6::Test
+)

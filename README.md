@@ -1,0 +1,113 @@
+# Kachet
+
+Fill in and sign PDF forms on KDE Plasma, even forms with no fill-in fields, without
+making the file bigger. Free software (GPL-3.0-or-later), built natively with Qt 6 and
+KDE Frameworks 6.
+
+Named after the *cachet*, the wax seal pressed onto a document to sign it.
+
+![Kachet showing a printed-only form filled in with typed answers, a check mark, a signature and a date](docs/screenshot.png)
+
+The form above had no fill-in fields. Blank, it is 11.6 KB; filled in and signed, 20.4 KB.
+
+**Status:** early development, not released yet. It works for filling in and signing; see the
+roadmap for what v1 still needs.
+
+## Principles
+
+- **The page stays the page.** Kachet never turns a page into a picture. The text you
+  type is saved as real text in Helvetica, one of the fonts built into every PDF reader,
+  so no font goes into the file. It stays sharp, searchable and copyable.
+- **A signature costs kilobytes, once.** A signature is cleaned up when you add it
+  (transparent paper, trimmed, size capped) and stored in the PDF once, however many
+  times you place it. A 2-page form with a signature placed three times and a typed name
+  grows by about 5 KB (`autotests/overlaywritertest.cpp`).
+- **The blank form is safe.** Save writes a copy (`form-filled.pdf`), and your original
+  is left alone unless you save over it. Each save writes the original plus what you
+  added, so saving twice never stacks copies.
+- **What you see is what you get.** The editor draws text with Nimbus Sans, the Helvetica
+  clone PDF readers use, so the saved text lands on the same pixels
+  (`autotests/wysiwygtest.cpp`). Rotated and cropped pages are handled.
+- **KDE first.** KXmlGui menus, toolbars and shortcuts, Breeze icons, standard dialogs.
+
+## How it works
+
+| Piece | Library | Job |
+|---|---|---|
+| `src/ui/pageview` | Poppler-Qt6 | Draws the pages; the overlays are items on top, positioned in PDF points |
+| `src/core/overlaywriter` | qpdf | Adds one content stream per page with the text (`Tj`, Helvetica) and images (`Do`), wrapped in `q…Q`, and saves with object streams |
+| `src/core/pagegeometry` | — | Maps a box on the page as shown to the page's own coordinates (`/Rotate`, CropBox) |
+| `src/core/signaturelibrary` | — | Turns a scan or phone photo into a small transparent PNG in `~/.local/share/kachet/signatures` |
+| `src/core/pdfinspector` | qpdf | Spots digitally signed PDFs and PDFs that have real form fields |
+
+## Build
+
+```bash
+scripts/install-deps.sh          # once, needs sudo
+cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug
+cmake --build build
+QT_QPA_PLATFORM=offscreen ctest --test-dir build   # tests
+./build/bin/kachet [file.pdf]
+
+# Install for your user (app menu entry + `kachet` on PATH); re-run after rebuilding
+cmake -B build -DCMAKE_INSTALL_PREFIX=$HOME/.local   # once
+cmake --install build
+```
+
+## Using it
+
+1. **Insert > Signatures > New Signature from Image…** once: a scan or phone photo of
+   your signature (dark ink on light paper). Add your initials the same way.
+2. Open the PDF. **Add Text** (Ctrl+T), click where the answer goes and type.
+   **Add Signature** (Ctrl+G), then click where it goes and drag its corner to size it.
+3. **Save** (Ctrl+S). The status bar shows the new size next to the original's.
+
+## Shortcuts
+
+| Keys | Does |
+|---|---|
+| Ctrl+T | Add text: click on the page, then type (Enter for a new line) |
+| Ctrl+G | Add your signature: click on the page to place it |
+| Double-click text | Edit it again |
+| Delete | Remove the selected text or image |
+| Ctrl+] / Ctrl+[ | Bigger / smaller text (the selected box, or the next one) |
+| Ctrl+wheel, Ctrl++ / Ctrl+- | Zoom |
+| Esc | Stop placing / stop editing |
+
+## Roadmap
+
+### v1
+- [x] Open any PDF; pages drawn by Poppler; zoom and fit to width
+- [x] Text anywhere: click and type, several lines, any size; saved as real text
+- [x] Signature library: import a scan or photo once; cleaned and kept small
+- [x] Place, move and resize signatures and images (resizing keeps the proportions)
+- [x] Save a filled copy; each image stored once; new size shown after saving
+- [x] Correct placement on rotated and cropped pages
+- [x] Warnings for digitally signed PDFs (saving breaks their signatures) and for PDFs
+      with real fill-in fields
+- [ ] Undo / redo
+- [ ] ✓ and ✗ marks for check boxes, and a one-click "today's date"
+      (ZapfDingbats is built in too, so still no embedded font)
+- [ ] Keep editing a copy Kachet saved: store what was added in the file's own
+      marked content (`/Kachet BMC`) so it can be lifted back off as editable boxes
+- [ ] Text colour (black / blue)
+- [ ] Draw a signature with the mouse or a pen tablet
+- [ ] Page thumbnails panel; render only the visible pages, for long documents
+- [ ] Drag and drop a PDF to open it; Print; Settings dialog (default text size, save name)
+
+### Later
+- Fill a PDF's real form fields (AcroForm) as well as overlay text
+- Incremental save, which keeps existing digital signatures valid
+- Certificate-based digital signing (Poppler has the support)
+- Text outside Latin-1 (needs an embedded font subset)
+
+## License
+
+Kachet is free software under the [GNU General Public License v3.0 or later](LICENSE)
+(`LICENSES/GPL-3.0-or-later.txt`). The AppStream metadata file is CC0-1.0
+(`LICENSES/CC0-1.0.txt`). Each source file carries an SPDX header.
+
+## Third-party code
+
+- **Poppler** (GPL-2.0-or-later), page rendering, system library
+- **qpdf** (Apache-2.0), PDF writing, system library

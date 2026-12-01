@@ -1,0 +1,31 @@
+// SPDX-FileCopyrightText: 2026 David Christensen
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+#pragma once
+
+#include "overlay.h"
+
+#include <QByteArray>
+#include <QList>
+#include <QString>
+
+// Writes overlays into a PDF as ordinary page content: text as text in a built-in font,
+// images as one compressed image object each, reused wherever the same image is placed.
+// The original pages are kept as they are (nothing is turned into a picture), so the file
+// grows only by what was added.
+class OverlayWriter
+{
+public:
+    struct Result {
+        bool ok = false;
+        QString error;
+        QByteArray pdf;
+        // Characters Helvetica's built-in encoding can't show; they were written as '?'.
+        QString unsupportedCharacters;
+    };
+
+    static Result write(const QByteArray &originalPdf, const QList<Overlay> &overlays);
+
+    // Text in the encoding Helvetica uses in every PDF reader (WinAnsi), '?' for the rest.
+    static QByteArray encodeWinAnsi(const QString &text, QString *unsupported = nullptr);
+};

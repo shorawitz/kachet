@@ -1,0 +1,381 @@
+// SPDX-FileCopyrightText: 2026 David Christensen
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+#include "mainwindow.h"
+#include "overlaywriter.h"
+#include "pageview.h"
+#include "pdfinspector.h"
+
+#include <KActionCollection>
+#include <KConfigGroup>
+#include <KFormat>
+#include <KLocalizedString>
+#include <KMessageBox>
+#include <KMessageWidget>
+#include <KRecentFilesAction>
+#include <KSharedConfig>
+#include <KStandardAction>
+
+#include <QCryptographicHash>
+#include <QFile>
+#include <QFileDialog>
+#include <QFileInfo>
+#include <QImageReader>
+#include <QInputDialog>
+#include <QLabel>
+#include <QSaveFile>
+#include <QScrollBar>
+#include <QStatusBar>
+#include <QTimer>
+#include <QVBoxLayout>
+
+using namespace Qt::StringLiterals;
+
+namespace
+{
+QString imageFilter()
+{
+    return i18n("Images (*.png *.jpg *.jpeg *.webp *.bmp *.tif *.tiff)");
+}
+
+QByteArray keyFor(const QString &path)
+{
+    // Same file content = same key, so a signature placed five times is stored once.
+    QFile f(path);
+    if (!f.open(QIODevice::ReadOnly))
+        return {};
+    return QCryptographicHash::hash(f.readAll(), QCryptographicHash::Sha1);
+}
+} // namespace
+
+MainWindow::MainWindow(QWidget *parent)
+    : KXmlGuiWindow(parent)
+{
+    auto *central = new QWidget(this);
+    auto *layout = new QVBoxLayout(central);
+    layout->setContentsMargins(0, 0, 0, 0);
+    layout->setSpacing(0);
+    m_notice = new KMessageWidget(central);
+    m_notice->setWordWrap(true);
+    m_notice->setCloseButtonVisible(true);
+    m_notice->hide();
+    layout->addWidget(m_notice);
+    m_view = new PageView(central);
+    layout->addWidget(m_view);
+    setCentralWidget(central);
+
+    m_zoomLabel = new QLabel(this);
+    statusBar()->addPermanentWidget(m_zoomLabel);
+    connect(m_view, &PageView::modified, this, [this] {
+        setModified(true);
+        updateActions();
+    });
+    connect(m_view, &PageView::zoomChanged, this, [this](qreal zoom) {
+        m_zoomLabel->setText(i18nc("@info:status zoom level", "%1%", qRound(zoom * 100)));
+    });
+    m_zoomLabel->setText(i18nc("@info:status zoom level", "%1%", 100));
+
+    setupActions();
+    setupGUI(Default, u"kachetui.rc"_s);
+    refreshSignatureList();
+    updateActions();
+    updateTitle();
+}
+
+void MainWindow::setupActions()
+{
+    KActionCollection *ac = actionCollection();
+    KStandardAction::open(this, &MainWindow::open, ac);
+    m_recent = KStandardAction::openRecent(this, [this](const QUrl &url) { openFile(url.toLocalFile()); }, ac);
+    m_recent->loadEntries(KSharedConfig::openConfig()->group(u"RecentFiles"_s));
+    KStandardAction::save(this, &MainWindow::save, ac);
+    KStandardAction::saveAs(this, &MainWindow::saveAs, ac);
+    KStandardAction::close(this, &MainWindow::closeDocument, ac);
+    KStandardAction::quit(this, &QWidget::close, ac);
+    KStandardAction::zoomIn(m_view, &PageView::zoomIn, ac);
+    KStandardAction::zoomOut(m_view, &PageView::zoomOut, ac);
+    KStandardAction::fitToWidth(m_view, &PageView::fitWidth, ac);
+
+    QAction *a = ac->addAction(u"add_text"_s);
+    a->setText(i18n("Add &Text"));
+    a->setIcon(QIcon::fromTheme(u"insert-text"_s));
+    a->setToolTip(i18n("Click on the page to type there"));
+    ac->setDefaultShortcut(a, QKeySequence(Qt::CTRL | Qt::Key_T));
+    connect(a, &QAction::triggered, m_view, &PageView::armText);
+
+    a = ac->addAction(u"add_signature"_s);
+    a->setText(i18n("Add &Signature"));
+    a->setIcon(QIcon::fromTheme(u"document-sign"_s));
+    a->setToolTip(i18n("Click on the page to place your signature"));
+    ac->setDefaultShortcut(a, QKeySequence(Qt::CTRL | Qt::Key_G));
+    connect(a, &QAction::triggered, this, &MainWindow::addSignature);
+
+    a = ac->addAction(u"import_signature"_s);
+    a->setText(i18n("&New Signature from Image…"));
+    a->setIcon(QIcon::fromTheme(u"document-import"_s));
+    connect(a, &QAction::triggered, this, &MainWindow::importSignature);
+
+    a = ac->addAction(u"add_image"_s);
+    a->setText(i18n("Add &Image…"));
+    a->setIcon(QIcon::fromTheme(u"insert-image"_s));
+    connect(a, &QAction::triggered, this, &MainWindow::addImage);
+
+    a = ac->addAction(u"remove_overlay"_s);
+    a->setText(i18n("&Remove Selected"));
+    a->setIcon(QIcon::fromTheme(u"edit-delete"_s));
+    a->setToolTip(i18n("Remove the selected text or image (Delete)"));
+    connect(a, &QAction::triggered, m_view, &PageView::removeSelected);
+
+    a = ac->addAction(u"text_bigger"_s);
+    a->setText(i18n("&Bigger Text"));
+    a->setIcon(QIcon::fromTheme(u"format-font-size-more"_s));
+    ac->setDefaultShortcut(a, QKeySequence(Qt::CTRL | Qt::Key_BracketRight));
+    connect(a, &QAction::triggered, this, [this] { m_view->changeSelectedTextSize(1); });
+
+    a = ac->addAction(u"text_smaller"_s);
+    a->setText(i18n("S&maller Text"));
+    a->setIcon(QIcon::fromTheme(u"format-font-size-less"_s));
+    ac->setDefaultShortcut(a, QKeySequence(Qt::CTRL | Qt::Key_BracketLeft));
+    connect(a, &QAction::triggered, this, [this] { m_view->changeSelectedTextSize(-1); });
+}
+
+bool MainWindow::openFile(const QString &path)
+{
+    if (!confirmDiscard())
+        return false;
+    QFile file(path);
+    if (!file.open(QIODevice::ReadOnly)) {
+        KMessageBox::error(this, i18n("Could not open %1: %2", path, file.errorString()));
+        return false;
+    }
+    const QByteArray bytes = file.readAll();
+    const PdfInfo info = inspectPdf(bytes);
+    QString error = info.error;
+    if (!info.valid || !m_view->load(bytes, &error)) {
+        KMessageBox::error(this, i18n("Could not open %1: %2", QFileInfo(path).fileName(), error));
+        return false;
+    }
+
+    m_path = QFileInfo(path).absoluteFilePath();
+    m_savePath.clear();
+    m_original = bytes;
+    setModified(false);
+    // After the window has its real size (it may not be shown yet).
+    QTimer::singleShot(0, m_view, [this] {
+        m_view->fitWidth();
+        m_view->verticalScrollBar()->setValue(0); // start at the top of page 1
+    });
+    m_recent->addUrl(QUrl::fromLocalFile(m_path));
+    m_recent->saveEntries(KSharedConfig::openConfig()->group(u"RecentFiles"_s));
+
+    if (info.hasDigitalSignatures) {
+        m_notice->setMessageType(KMessageWidget::Warning);
+        m_notice->setText(i18n("This PDF is digitally signed. Saving a copy with your changes will make those signatures show as invalid."));
+        m_notice->animatedShow();
+    } else if (info.hasFormFields) {
+        m_notice->setMessageType(KMessageWidget::Information);
+        m_notice->setText(i18n("This PDF has its own fill-in fields. You can still type on top of it here, but a form-filling viewer such as Okular fills those fields directly."));
+        m_notice->animatedShow();
+    } else {
+        m_notice->animatedHide();
+    }
+    updateTitle();
+    updateActions();
+    return true;
+}
+
+void MainWindow::open()
+{
+    const QString path = QFileDialog::getOpenFileName(this, i18n("Open PDF"), QFileInfo(m_path).absolutePath(), i18n("PDF documents (*.pdf)"));
+    if (!path.isEmpty())
+        openFile(path);
+}
+
+bool MainWindow::save()
+{
+    if (m_savePath.isEmpty())
+        return saveAs();
+    return writeTo(m_savePath);
+}
+
+bool MainWindow::saveAs()
+{
+    if (m_original.isEmpty())
+        return false;
+    // Suggest a new name so the blank form stays as it was.
+    const QFileInfo fi(m_savePath.isEmpty() ? m_path : m_savePath);
+    const QString suggested = m_savePath.isEmpty() ? fi.absolutePath() + u'/' + fi.completeBaseName() + i18nc("suffix added to a filled-in copy's file name", "-filled") + u".pdf"_s : m_savePath;
+    const QString path = QFileDialog::getSaveFileName(this, i18n("Save Filled-In Copy"), suggested, i18n("PDF documents (*.pdf)"));
+    if (path.isEmpty())
+        return false;
+    if (!writeTo(path))
+        return false;
+    m_savePath = path;
+    updateTitle();
+    return true;
+}
+
+bool MainWindow::writeTo(const QString &path)
+{
+    // Always original + current overlays, so saving twice never stacks a second copy.
+    const OverlayWriter::Result result = OverlayWriter::write(m_original, m_view->overlays());
+    if (!result.ok) {
+        KMessageBox::error(this, i18n("Could not save: %1", result.error));
+        return false;
+    }
+    if (!result.unsupportedCharacters.isEmpty()) {
+        const auto answer = KMessageBox::warningContinueCancel(this,
+                                                               i18n("These characters can't be shown in the built-in PDF font and will appear as “?”: %1",
+                                                                    result.unsupportedCharacters));
+        if (answer != KMessageBox::Continue)
+            return false;
+    }
+    QSaveFile file(path);
+    if (!file.open(QIODevice::WriteOnly) || file.write(result.pdf) != result.pdf.size() || !file.commit()) {
+        KMessageBox::error(this, i18n("Could not save %1: %2", path, file.errorString()));
+        return false;
+    }
+    setModified(false);
+    const KFormat format;
+    statusBar()->showMessage(i18n("Saved %1: %2 (the original is %3)",
+                                  QFileInfo(path).fileName(),
+                                  format.formatByteSize(double(result.pdf.size())),
+                                  format.formatByteSize(double(m_original.size()))),
+                             10000);
+    return true;
+}
+
+void MainWindow::closeDocument()
+{
+    if (!confirmDiscard())
+        return;
+    m_view->clear();
+    m_path.clear();
+    m_savePath.clear();
+    m_original.clear();
+    m_notice->animatedHide();
+    setModified(false);
+    updateTitle();
+    updateActions();
+}
+
+bool MainWindow::confirmDiscard()
+{
+    if (!m_modified)
+        return true;
+    const auto answer = KMessageBox::warningTwoActionsCancel(this,
+                                                             i18n("Save what you added to “%1” before closing it?", QFileInfo(m_path).fileName()),
+                                                             i18n("Unsaved Changes"),
+                                                             KStandardGuiItem::save(),
+                                                             KStandardGuiItem::discard());
+    if (answer == KMessageBox::PrimaryAction)
+        return save();
+    return answer == KMessageBox::SecondaryAction;
+}
+
+bool MainWindow::queryClose()
+{
+    return confirmDiscard();
+}
+
+void MainWindow::setModified(bool modified)
+{
+    m_modified = modified;
+    setWindowModified(modified);
+}
+
+void MainWindow::updateTitle()
+{
+    if (m_path.isEmpty()) {
+        setCaption(QString());
+        return;
+    }
+    const QString shown = QFileInfo(m_savePath.isEmpty() ? m_path : m_savePath).fileName();
+    setCaption(shown, m_modified);
+}
+
+void MainWindow::updateActions()
+{
+    const bool open = !m_original.isEmpty();
+    for (const char *name : {"file_save", "file_save_as", "file_close", "add_text", "add_signature", "add_image", "remove_overlay",
+                             "text_bigger", "text_smaller", "view_zoom_in", "view_zoom_out", "view_fit_to_width"}) {
+        if (QAction *a = actionCollection()->action(QLatin1String(name)))
+            a->setEnabled(open);
+    }
+    for (QAction *a : std::as_const(m_signatureActions))
+        a->setEnabled(open);
+}
+
+void MainWindow::refreshSignatureList()
+{
+    unplugActionList(u"signature_list"_s);
+    qDeleteAll(m_signatureActions);
+    m_signatureActions.clear();
+    for (const SignatureLibrary::Entry &e : m_signatures.entries()) {
+        auto *a = new QAction(QIcon(e.path), e.name, this);
+        const QString path = e.path;
+        connect(a, &QAction::triggered, this, [this, path] { placeSignature(path); });
+        m_signatureActions.append(a);
+    }
+    plugActionList(u"signature_list"_s, m_signatureActions);
+    if (m_lastSignature.isEmpty() && !m_signatureActions.isEmpty())
+        m_lastSignature = m_signatures.entries().constFirst().path;
+}
+
+void MainWindow::addSignature()
+{
+    if (m_lastSignature.isEmpty() || !QFileInfo::exists(m_lastSignature)) {
+        importSignature();
+        return;
+    }
+    placeSignature(m_lastSignature);
+}
+
+void MainWindow::placeSignature(const QString &path)
+{
+    const QImage image(path);
+    if (image.isNull())
+        return;
+    m_lastSignature = path;
+    m_view->armImage(image, keyFor(path));
+    statusBar()->showMessage(i18n("Click where the signature goes. Drag its corner to resize it."), 6000);
+}
+
+void MainWindow::importSignature()
+{
+    const QString source = QFileDialog::getOpenFileName(this, i18n("Signature Image (a scan or photo of it on white paper)"), QString(), imageFilter());
+    if (source.isEmpty())
+        return;
+    QImageReader reader(source);
+    reader.setAutoTransform(true); // phone photos carry their rotation in EXIF
+    const QImage image = reader.read();
+    bool ok = false;
+    const QString name = QInputDialog::getText(this, i18n("New Signature"), i18n("Name:"), QLineEdit::Normal, i18n("Signature"), &ok);
+    if (!ok)
+        return;
+    const QString stored = m_signatures.import(image, name);
+    if (stored.isEmpty()) {
+        KMessageBox::error(this, i18n("Could not find a signature in that image. Use dark ink on light paper, cropped close."));
+        return;
+    }
+    refreshSignatureList();
+    if (!m_original.isEmpty())
+        placeSignature(stored);
+}
+
+void MainWindow::addImage()
+{
+    const QString path = QFileDialog::getOpenFileName(this, i18n("Add Image"), QString(), imageFilter());
+    if (path.isEmpty())
+        return;
+    QImageReader reader(path);
+    reader.setAutoTransform(true);
+    QImage image = reader.read();
+    if (image.isNull())
+        return;
+    // Keep it small: nothing on a form needs more than ~300 dpi at 4 inches wide.
+    if (image.width() > 1200)
+        image = image.scaledToWidth(1200, Qt::SmoothTransformation);
+    m_view->armImage(image, keyFor(path));
+    statusBar()->showMessage(i18n("Click where the image goes."), 6000);
+}

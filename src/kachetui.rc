@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-FileCopyrightText: 2026 David Christensen -->
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!DOCTYPE gui SYSTEM "kpartgui.dtd">
+<gui name="kachet" version="1">
+  <MenuBar>
+    <Menu name="edit">
+      <Action name="remove_overlay"/>
+      <Separator/>
+      <Action name="text_bigger"/>
+      <Action name="text_smaller"/>
+    </Menu>
+    <Menu name="insert">
+      <text>&amp;Insert</text>
+      <Action name="add_text"/>
+      <Action name="add_signature"/>
+      <Action name="add_image"/>
+      <Separator/>
+      <Menu name="signatures">
+        <text>Si&amp;gnatures</text>
+        <ActionList name="signature_list"/>
+        <Separator/>
+        <Action name="import_signature"/>
+      </Menu>
+    </Menu>
+  </MenuBar>
+  <ToolBar name="mainToolBar">
+    <text>Main Toolbar</text>
+    <Action name="add_text"/>
+    <Action name="add_signature"/>
+    <Separator/>
+    <Action name="view_zoom_out"/>
+    <Action name="view_zoom_in"/>
+  </ToolBar>
+</gui>

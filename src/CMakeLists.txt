@@ -1,0 +1,39 @@
+# SPDX-FileCopyrightText: 2026 David Christensen
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+# PDF work with no window: shared by the app and its tests.
+add_library(kachetcore STATIC
+    core/overlay.h
+    core/pagegeometry.cpp core/pagegeometry.h
+    core/overlaywriter.cpp core/overlaywriter.h
+    core/pdfinspector.cpp core/pdfinspector.h
+    core/signaturelibrary.cpp core/signaturelibrary.h
+)
+target_include_directories(kachetcore PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/core)
+target_link_libraries(kachetcore PUBLIC Qt6::Gui PkgConfig::QPDF)
+# qpdf reports bad input by throwing; only the core catches, so only it needs exceptions.
+kde_target_enable_exceptions(kachetcore PRIVATE)
+
+# The window, the page view and the overlay items.
+add_library(kachetui STATIC
+    ui/mainwindow.cpp ui/mainwindow.h
+    ui/pageview.cpp ui/pageview.h
+    ui/overlayitems.cpp ui/overlayitems.h
+)
+target_include_directories(kachetui PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/ui)
+target_link_libraries(kachetui PUBLIC
+    kachetcore
+    Qt6::Widgets
+    PkgConfig::POPPLER_QT6
+    KF6::ConfigWidgets
+    KF6::CoreAddons
+    KF6::I18n
+    KF6::WidgetsAddons
+    KF6::XmlGui
+)
+
+add_executable(kachet main.cpp kachet.qrc)
+target_compile_definitions(kachet PRIVATE KACHET_VERSION="${PROJECT_VERSION}")
+target_link_libraries(kachet PRIVATE kachetui)
+
+install(TARGETS kachet ${KDE_INSTALL_TARGETS_DEFAULT_ARGS})

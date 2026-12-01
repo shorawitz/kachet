@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-FileCopyrightText: 2026 David Christensen -->
+<!-- SPDX-License-Identifier: CC0-1.0 -->
+<component type="desktop-application">
+  <id>io.github.shorawitz.Kachet</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-3.0-or-later</project_license>
+  <name>Kachet</name>
+  <summary>Fill in and sign PDF forms without making them bigger</summary>
+  <developer id="io.github.shorawitz">
+    <name>David Christensen</name>
+  </developer>
+  <description>
+    <p>
+      Kachet puts text and your signature on any PDF, including forms that have no
+      fill-in fields. What you add is written into the page as real text and one small
+      image, so the file stays sharp, searchable and close to its original size.
+      There is no printing, scanning or flattening to images.
+    </p>
+  </description>
+  <launchable type="desktop-id">io.github.shorawitz.Kachet.desktop</launchable>
+  <url type="homepage">https://github.com/shorawitz/kachet</url>
+  <content_rating type="oars-1.1"/>
+  <releases>
+    <release version="0.1.0" date="2026-12-01"/>
+  </releases>
+</component>

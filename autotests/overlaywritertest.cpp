@@ -1,0 +1,185 @@
+// SPDX-FileCopyrightText: 2026 David Christensen
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+#include "overlaywriter.h"
+#include "pdfinspector.h"
+
+#include <QBuffer>
+#include <QPainter>
+#include <QPdfWriter>
+#include <QTest>
+
+#include <poppler-qt6.h>
+
+#include <qpdf/QPDF.hh>
+#include <qpdf/QPDFPageDocumentHelper.hh>
+#include <qpdf/QPDFWriter.hh>
+
+using namespace Qt::StringLiterals;
+
+namespace
+{
+// A Letter-size form with a little text on each page, optionally rotated.
+QByteArray makeForm(int pages = 1, int rotate = 0)
+{
+    QByteArray bytes;
+    QBuffer buffer(&bytes);
+    buffer.open(QIODevice::WriteOnly);
+    {
+        QPdfWriter writer(&buffer);
+        writer.setPageSize(QPageSize(QPageSize::Letter));
+        writer.setResolution(72);
+        writer.setPageMargins(QMarginsF(0, 0, 0, 0));
+        QPainter p(&writer);
+        for (int i = 0; i < pages; ++i) {
+            if (i)
+                writer.newPage();
+            p.drawText(QPointF(72, 72), u"Name: ____________"_s);
+        }
+    }
+    if (rotate == 0)
+        return bytes;
+
+    QPDF pdf;
+    pdf.processMemoryFile("form", bytes.constData(), size_t(bytes.size()));
+    for (auto &page : QPDFPageDocumentHelper(pdf).getAllPages())
+        page.getObjectHandle().replaceKey("/Rotate", QPDFObjectHandle::newInteger(rotate));
+    QPDFWriter w(pdf);
+    w.setOutputMemory();
+    w.write();
+    auto buf = w.getBufferSharedPointer();
+    return QByteArray(reinterpret_cast<const char *>(buf->getBuffer()), qsizetype(buf->getSize()));
+}
+
+// What a scanned signature looks like after SignatureLibrary::clean: ink strokes on transparency.
+QImage fakeSignature()
+{
+    QImage img(900, 300, QImage::Format_ARGB32);
+    img.fill(Qt::transparent);
+    QPainter p(&img);
+    p.setRenderHint(QPainter::Antialiasing);
+    p.setPen(QPen(Qt::black, 8));
+    for (int i = 0; i < 6; ++i)
+        p.drawEllipse(QRectF(40 + i * 130, 60 + (i % 2) * 40, 160, 140));
+    return img;
+}
+
+int countImages(const QByteArray &bytes)
+{
+    QPDF pdf;
+    pdf.processMemoryFile("out", bytes.constData(), size_t(bytes.size()));
+    int n = 0;
+    for (auto &obj : pdf.getAllObjects())
+        if (obj.isStream() && obj.getDict().getKey("/Subtype").isNameAndEquals("/Image"))
+            ++n;
+    return n;
+}
+
+QImage render(const QByteArray &bytes, int page = 0)
+{
+    std::unique_ptr<Poppler::Document> doc = Poppler::Document::loadFromData(bytes);
+    if (!doc)
+        return {};
+    return doc->page(page)->renderToImage(72, 72);
+}
+} // namespace
+
+class OverlayWriterTest : public QObject
+{
+    Q_OBJECT
+private Q_SLOTS:
+    void signatureAddsKilobytesNotMegabytes()
+    {
+        const QByteArray form = makeForm(2);
+        Overlay sig;
+        sig.kind = Overlay::Kind::Image;
+        sig.image = fakeSignature();
+        sig.imageKey = "my-signature";
+        sig.rect = QRectF(300, 600, 144, 48);
+        QList<Overlay> overlays;
+        for (int page : {0, 0, 1}) { // initials twice on page 1, signature on page 2
+            sig.page = page;
+            overlays.append(sig);
+        }
+        Overlay text;
+        text.text = u"Jane Q. Example"_s;
+        text.rect = QRectF(120, 60, 200, 14);
+        overlays.append(text);
+
+        const OverlayWriter::Result r = OverlayWriter::write(form, overlays);
+        QVERIFY2(r.ok, qPrintable(r.error));
+        const qsizetype added = r.pdf.size() - form.size();
+        qInfo() << "original" << form.size() << "bytes, filled" << r.pdf.size() << "bytes, added" << added;
+        QVERIFY2(added < 40 * 1024, qPrintable(u"added %1 bytes"_s.arg(added)));
+        // One image and its transparency mask, however many times it was placed.
+        QCOMPARE(countImages(r.pdf), 2);
+        QCOMPARE(inspectPdf(r.pdf).pageCount, 2);
+    }
+
+    void textStaysText()
+    {
+        Overlay text;
+        text.page = 0;
+        text.text = u"Jane Q. Example\n123 Main St."_s;
+        text.rect = QRectF(120, 200, 200, 30);
+        const OverlayWriter::Result r = OverlayWriter::write(makeForm(), {text});
+        QVERIFY2(r.ok, qPrintable(r.error));
+        std::unique_ptr<Poppler::Document> doc = Poppler::Document::loadFromData(r.pdf);
+        const QString pageText = doc->page(0)->text(QRectF());
+        QVERIFY2(pageText.contains(u"Jane Q. Example"_s), qPrintable(pageText));
+        QVERIFY2(pageText.contains(u"123 Main St."_s), qPrintable(pageText));
+        QCOMPARE(countImages(r.pdf), 0);
+    }
+
+    void drawnWhereShown_data()
+    {
+        QTest::addColumn<int>("rotate");
+        QTest::newRow("0") << 0;
+        QTest::newRow("90") << 90;
+        QTest::newRow("180") << 180;
+        QTest::newRow("270") << 270;
+    }
+
+    void drawnWhereShown()
+    {
+        QFETCH(int, rotate);
+        QImage block(40, 20, QImage::Format_ARGB32);
+        block.fill(Qt::black);
+        Overlay o;
+        o.kind = Overlay::Kind::Image;
+        o.image = block;
+        o.rect = QRectF(50, 60, 100, 50); // near the top left of the page as shown
+
+        const OverlayWriter::Result r = OverlayWriter::write(makeForm(1, rotate), {o});
+        QVERIFY2(r.ok, qPrintable(r.error));
+        const QImage shown = render(r.pdf);
+        QVERIFY(!shown.isNull());
+        QCOMPARE(shown.size(), rotate % 180 ? QSize(792, 612) : QSize(612, 792));
+        QVERIFY2(qGray(shown.pixel(100, 85)) < 40, "the block's centre should be black");
+        QVERIFY2(qGray(shown.pixel(55, 65)) < 40, "its top left corner should be black");
+        QVERIFY2(qGray(shown.pixel(160, 85)) > 200, "right of it should be white");
+        QVERIFY2(qGray(shown.pixel(100, 120)) > 200, "below it should be white");
+    }
+
+    void winAnsiCoversCommonPunctuation()
+    {
+        QString unsupported;
+        QCOMPARE(OverlayWriter::encodeWinAnsi(u"€’é—"_s, &unsupported), QByteArray("\x80\x92\xE9\x97"));
+        QVERIFY(unsupported.isEmpty());
+        QCOMPARE(OverlayWriter::encodeWinAnsi(u"a✓"_s, &unsupported), QByteArray("a?"));
+        QCOMPARE(unsupported, u"✓"_s);
+    }
+
+    void badPageIsAnError()
+    {
+        Overlay o;
+        o.page = 3;
+        o.text = u"x"_s;
+        const OverlayWriter::Result r = OverlayWriter::write(makeForm(), {o});
+        QVERIFY(!r.ok);
+        QVERIFY(r.error.contains(u"page 4"_s));
+    }
+};
+
+QTEST_MAIN(OverlayWriterTest)
+#include "overlaywritertest.moc"
