@@ -39,8 +39,9 @@ ecm_add_test(mainwindowtest.cpp
 )
 
 # Forms with their own fill-in fields; the fixture builds one with qpdf.
-ecm_add_tests(
-    formfieldtest.cpp
+ecm_add_test(formfieldtest.cpp
+    ${CMAKE_SOURCE_DIR}/src/kachet.qrc
+    TEST_NAME formfieldtest
     LINK_LIBRARIES kachetui PkgConfig::QPDF Qt6::Test
 )
 
