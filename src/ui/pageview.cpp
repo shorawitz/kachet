@@ -9,7 +9,13 @@
 #include <QGraphicsPixmapItem>
 #include <QGraphicsRectItem>
 #include <QGraphicsScene>
+#include <QCryptographicHash>
+#include <QDragEnterEvent>
+#include <QFile>
+#include <QFileInfo>
+#include <QImageReader>
 #include <QKeyEvent>
+#include <QMimeData>
 #include <QPainter>
 #include <QScrollBar>
 #include <QStyleOptionGraphicsItem>
@@ -20,10 +26,14 @@
 
 #include <poppler-qt6.h>
 
+using namespace Qt::StringLiterals;
+
 namespace
 {
 constexpr qreal PageGap = 16.0;
 constexpr qreal SignatureWidth = 144.0; // 2 inches
+// Nothing on a form needs more than ~300 dpi at 4 inches wide.
+constexpr int MaxImageWidth = 1200;
 }
 
 PageView::PageView(QWidget *parent)
@@ -277,6 +287,98 @@ ImageOverlayItem *PageView::addImage(int page, QPointF centre)
     item->setPos(centre - item->boundingRect().center());
     m_undo->push(new AddOverlayCommand(item, i18n("Add Image"), true));
     return item;
+}
+
+void PageView::placeImage(int page, QPointF centre, const QImage &image, const QByteArray &key)
+{
+    if (page < 0 || page >= m_pages.size() || image.isNull())
+        return;
+    scene()->clearSelection();
+    ImageOverlayItem *item = createImage(page, image, key, SignatureWidth);
+    item->setPos(centre - item->boundingRect().center());
+    item->setSelected(true);
+    m_undo->push(new AddOverlayCommand(item, i18n("Add Image"), true));
+    Q_EMIT modified();
+}
+
+namespace
+{
+// What a drag carries that Kachet can use: the first PDF, and image files.
+struct Dropped {
+    QString pdf;
+    QStringList images;
+};
+
+Dropped dropped(const QMimeData *mime)
+{
+    Dropped d;
+    if (!mime || !mime->hasUrls())
+        return d;
+    const QList<QByteArray> formats = QImageReader::supportedImageFormats();
+    for (const QUrl &url : mime->urls()) {
+        if (!url.isLocalFile())
+            continue;
+        const QString path = url.toLocalFile();
+        const QString suffix = QFileInfo(path).suffix().toLower();
+        if (suffix == u"pdf"_s) {
+            if (d.pdf.isEmpty())
+                d.pdf = path;
+        } else if (formats.contains(suffix.toLatin1())) {
+            d.images << path;
+        }
+    }
+    return d;
+}
+} // namespace
+
+void PageView::dragEnterEvent(QDragEnterEvent *event)
+{
+    const Dropped d = dropped(event->mimeData());
+    if (!d.pdf.isEmpty() || (!d.images.isEmpty() && !m_pages.isEmpty()))
+        event->acceptProposedAction();
+    else
+        event->ignore();
+}
+
+void PageView::dragMoveEvent(QDragMoveEvent *event)
+{
+    const Dropped d = dropped(event->mimeData());
+    // Images only land on a page; a PDF can be dropped anywhere.
+    const bool onPage = pageAt(mapToScene(event->position().toPoint()), nullptr) >= 0;
+    if (!d.pdf.isEmpty() || (!d.images.isEmpty() && onPage))
+        event->acceptProposedAction();
+    else
+        event->ignore();
+}
+
+void PageView::dropEvent(QDropEvent *event)
+{
+    const Dropped d = dropped(event->mimeData());
+    if (!d.pdf.isEmpty()) {
+        event->acceptProposedAction();
+        Q_EMIT pdfDropped(d.pdf);
+        return;
+    }
+    QPointF pos;
+    const int page = pageAt(mapToScene(event->position().toPoint()), &pos);
+    if (page < 0 || d.images.isEmpty()) {
+        event->ignore();
+        return;
+    }
+    event->acceptProposedAction();
+    // Several images: a little cascade, so they don't hide each other.
+    for (qsizetype i = 0; i < d.images.size(); ++i) {
+        QImageReader reader(d.images.at(i));
+        reader.setAutoTransform(true); // phone photos carry their rotation in EXIF
+        QImage image = reader.read();
+        if (image.isNull())
+            continue;
+        if (image.width() > MaxImageWidth)
+            image = image.scaledToWidth(MaxImageWidth, Qt::SmoothTransformation);
+        QFile file(d.images.at(i));
+        const QByteArray key = file.open(QIODevice::ReadOnly) ? QCryptographicHash::hash(file.readAll(), QCryptographicHash::Sha1) : QByteArray();
+        placeImage(page, pos + QPointF(12, 12) * qreal(i), image, key);
+    }
 }
 
 void PageView::restoreOverlays(const QList<Overlay> &overlays)

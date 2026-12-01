@@ -29,6 +29,8 @@ public:
 
 protected:
     bool queryClose() override;
+    void dragEnterEvent(QDragEnterEvent *event) override;
+    void dropEvent(QDropEvent *event) override;
 
 private:
     void setupActions();
