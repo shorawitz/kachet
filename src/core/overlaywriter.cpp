@@ -10,6 +10,7 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QMap>
 
 #include <qpdf/QPDF.hh>
 #include <qpdf/QPDFPageDocumentHelper.hh>
@@ -201,7 +202,9 @@ OverlayWriter::Result OverlayWriter::write(const QByteArray &originalPdf, const 
         // A record left from an earlier save that couldn't be lifted off is stale now.
         pdf.getRoot().removeKey(KachetRecordKey);
 
-        QHash<int, QList<const Overlay *>> byPage;
+        // Pages in order, overlays in the order given: the saved file and its record come
+        // out the same every time, and boxes keep their stacking order when reopened.
+        QMap<int, QList<const Overlay *>> byPage;
         for (const Overlay &o : overlays) {
             if (o.page < 0 || o.page >= int(pages.size())) {
                 result.error = QStringLiteral("An overlay is on page %1, but the document has %2 pages.").arg(o.page + 1).arg(pages.size());

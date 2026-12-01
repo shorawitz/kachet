@@ -154,6 +154,23 @@ private Q_SLOTS:
             QVERIFY2(render(r.cleanPdf, page) == render(form, page), "the lifted page should look like the blank form");
     }
 
+    void sameInputSameFile()
+    {
+        // Byte-identical output for the same input, in this run and (via the fixed page
+        // order) in every run: overlays come back in the order they were given.
+        const QByteArray form = makeForm();
+        QList<Overlay> overlays = sample();
+        std::swap(overlays[0], overlays[3]); // page 2 first in the list
+        const QByteArray a = OverlayWriter::write(form, overlays).pdf;
+        QCOMPARE(OverlayWriter::write(form, overlays).pdf, a);
+        const OverlayReader::Result r = OverlayReader::read(a);
+        QVERIFY2(r.found, qPrintable(r.problem));
+        QList<int> pages;
+        for (const Overlay &o : r.overlays)
+            pages << o.page;
+        QCOMPARE(pages, QList<int>({0, 0, 0, 1})); // grouped by page, in page order
+    }
+
     void savingAgainDoesNotGrow()
     {
         const QByteArray form = makeForm();
