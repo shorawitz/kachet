@@ -358,9 +358,20 @@ bool MainWindow::openFile(const QString &path)
         m_notice->setMessageType(KMessageWidget::Warning);
         m_notice->setText(i18n("This PDF is digitally signed. Saving a copy with your changes will make those signatures show as invalid."));
         m_notice->animatedShow();
+    } else if (info.hasFormFields && m_view->formFields().isEmpty()) {
+        // Every field locked by whoever made the file (often a finished record).
+        m_notice->setMessageType(KMessageWidget::Information);
+        m_notice->setText(i18n("This form's fields are locked by whoever made it, so they can't be changed. You can still add text, marks and "
+                               "signatures on top."));
+        m_notice->animatedShow();
     } else if (info.hasFormFields) {
         m_notice->setMessageType(KMessageWidget::Information);
-        m_notice->setText(i18n("This form has its own fill-in fields, shown in blue: click one to fill it in. You can still add text, marks and signatures anywhere."));
+        const QString fill = info.lockedFields > 0
+            ? i18np("This form has fill-in fields, shown in blue: click one, or press Tab, to fill it in (1 more is locked by whoever made it).",
+                    "This form has fill-in fields, shown in blue: click one, or press Tab, to fill it in (%1 more are locked by whoever made it).",
+                    info.lockedFields)
+            : i18n("This form has its own fill-in fields, shown in blue: click one, or press Tab, to fill it in.");
+        m_notice->setText(fill + u' ' + i18n("You can still add text, marks and signatures anywhere."));
         m_notice->animatedShow();
     } else {
         m_notice->animatedHide();

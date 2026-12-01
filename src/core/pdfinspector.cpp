@@ -4,6 +4,7 @@
 #include "pdfinspector.h"
 
 #include <qpdf/QPDF.hh>
+#include <qpdf/QPDFAcroFormDocumentHelper.hh>
 #include <qpdf/QPDFPageDocumentHelper.hh>
 
 #include <exception>
@@ -21,6 +22,14 @@ PdfInfo inspectPdf(const QByteArray &pdf)
         if (acroForm.isDictionary()) {
             const QPDFObjectHandle fields = acroForm.getKey("/Fields");
             info.hasFormFields = fields.isArray() && fields.getArrayNItems() > 0;
+            for (QPDFFormFieldObjectHelper &field : QPDFAcroFormDocumentHelper(q).getFormFields()) {
+                const std::string type = field.getFieldType();
+                if (type == "/Sig" || (type == "/Btn" && field.isPushbutton()))
+                    continue;
+                ++info.fillInFields;
+                if (field.getFlags() & 1) // ReadOnly
+                    ++info.lockedFields;
+            }
             const QPDFObjectHandle sigFlags = acroForm.getKey("/SigFlags");
             info.hasDigitalSignatures = sigFlags.isInteger() && (sigFlags.getIntValue() & 1);
         }

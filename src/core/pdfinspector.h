@@ -14,6 +14,10 @@ struct PdfInfo {
     // The PDF has real fill-in fields (AcroForm). Kachet still works, but the fields
     // themselves are the better place for typed answers.
     bool hasFormFields = false;
+    // Fill-in fields (not signature fields), and how many of them their maker locked
+    // (read-only): those can't be changed, only written on top of.
+    int fillInFields = 0;
+    int lockedFields = 0;
     // The PDF is digitally signed. Saving rewrites the file, which breaks those signatures.
     bool hasDigitalSignatures = false;
 };

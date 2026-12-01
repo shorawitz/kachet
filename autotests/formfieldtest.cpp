@@ -9,6 +9,7 @@
 #include "pageview.h"
 
 #include <KLocalizedString>
+#include <KMessageWidget>
 
 #include <QApplication>
 #include <QFile>
@@ -18,6 +19,8 @@
 #include <QTest>
 #include <QTimer>
 #include <QUndoStack>
+
+#include <qpdf/QPDFAcroFormDocumentHelper.hh>
 
 #include <poppler-form.h>
 #include <poppler-qt6.h>
@@ -362,6 +365,52 @@ private Q_SLOTS:
         QCOMPARE(view->focusedField(), field(u"agree"_s));
         QTest::mouseClick(view->viewport(), Qt::LeftButton, {}, view->mapFromScene(field(u"name"_s)->parentItem()->mapToScene(QPointF(400, 700))));
         QVERIFY(!view->focusedField());
+    }
+
+    void lockedFieldsAreSaidToBeLocked_data()
+    {
+        QTest::addColumn<QStringList>("lock");
+        QTest::addColumn<int>("fillable");
+        QTest::addColumn<QString>("says");
+        QTest::newRow("all locked (a finished record)") << QStringList{u"name"_s, u"agree"_s, u"size"_s, u"colour"_s} << 0 << u"locked by whoever made it, so they can't be changed"_s;
+        QTest::newRow("one locked") << QStringList{u"name"_s} << 4 << u"(1 more is locked by whoever made it)"_s;
+        QTest::newRow("none locked") << QStringList() << 5 << u"click one, or press Tab, to fill it in."_s;
+    }
+
+    void lockedFieldsAreSaidToBeLocked()
+    {
+        QFETCH(QStringList, lock);
+        QFETCH(int, fillable);
+        QFETCH(QString, says);
+        // The test form with some fields marked read-only (/Ff bit 1), as their maker might.
+        QPDF pdf;
+        pdf.processMemoryFile("form", original.constData(), size_t(original.size()));
+        for (QPDFFormFieldObjectHelper &f : QPDFAcroFormDocumentHelper(pdf).getFormFields()) {
+            QPDFObjectHandle field = f.getObjectHandle();
+            while (!field.hasKey("/T") && field.hasKey("/Parent"))
+                field = field.getKey("/Parent");
+            if (lock.contains(QString::fromStdString(field.getKey("/T").getUTF8Value())))
+                field.replaceKey("/Ff", QPDFObjectHandle::newInteger(field.getKey("/Ff").isInteger() ? (field.getKey("/Ff").getIntValue() | 1) : 1));
+        }
+        QPDFWriter w(pdf);
+        w.setOutputMemory();
+        w.write();
+        auto buf = w.getBufferSharedPointer();
+        QTemporaryDir dir;
+        const QString path = dir.filePath(u"form.pdf"_s);
+        QFile out(path);
+        QVERIFY(out.open(QIODevice::WriteOnly));
+        out.write(reinterpret_cast<const char *>(buf->getBuffer()), qint64(buf->getSize()));
+        out.close();
+
+        MainWindow window;
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        QVERIFY(window.openFile(path));
+        QCOMPARE(window.pageView()->formFields().size(), fillable);
+        auto *notice = window.findChild<KMessageWidget *>();
+        QVERIFY(notice);
+        QVERIFY2(notice->text().contains(says), qPrintable(notice->text()));
     }
 
     void unchangedFieldsLeaveTheFileAlone()
