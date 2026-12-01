@@ -48,6 +48,25 @@ QPointF PageGeometry::toUser(QPointF shown) const
     return {cropBox.left() + px, cropBox.top() + h - py};
 }
 
+QPointF PageGeometry::fromUser(QPointF user) const
+{
+    const qreal w = cropBox.width();
+    const qreal h = cropBox.height();
+    // Point on the unrotated page (origin top left, y down), then apply the rotation.
+    const qreal px = user.x() - cropBox.left();
+    const qreal py = cropBox.top() + h - user.y();
+    switch (rotation) {
+    case 90:
+        return {h - py, px};
+    case 180:
+        return {w - px, h - py};
+    case 270:
+        return {py, w - px};
+    default:
+        return {px, py};
+    }
+}
+
 QTransform PageGeometry::overlayMatrix(const QRectF &shownRect) const
 {
     const QPointF origin = toUser(shownRect.bottomLeft());

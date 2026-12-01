@@ -19,6 +19,9 @@
 #include <QTest>
 #include <QUndoStack>
 
+#include <qpdf/QPDF.hh>
+#include <qpdf/QPDFWriter.hh>
+
 using namespace Qt::StringLiterals;
 
 class MainWindowTest : public QObject
@@ -130,6 +133,44 @@ private Q_SLOTS:
         QCOMPARE(r.overlays.size(), 2);
         QCOMPARE(r.overlays.at(0).rect.topLeft(), box.topLeft() + QPointF(40, 20));
         QVERIFY2(qAbs(QFileInfo(filled).size() - firstSize) < 64, "saving again shouldn't grow the file");
+    }
+
+    void olderCopyOpensEditable()
+    {
+        // A copy saved before Kachet kept a record of what it added.
+        QTemporaryDir dir;
+        const QString form = dir.filePath(u"form.pdf"_s);
+        {
+            QPdfWriter writer(form);
+            QPainter p(&writer);
+            p.drawText(QPointF(100, 100), u"Date:"_s);
+        }
+        QFile f(form);
+        QVERIFY(f.open(QIODevice::ReadOnly));
+        Overlay date;
+        date.text = u"12/01/2026"_s;
+        date.rect = QRectF(150, 60, 0, 15.18);
+        date.ascent = 1.08;
+        date.lineHeight = 1.38;
+        QPDF pdf;
+        const QByteArray withRecord = OverlayWriter::write(f.readAll(), {date}).pdf;
+        pdf.processMemoryFile("saved", withRecord.constData(), size_t(withRecord.size()));
+        pdf.getRoot().removeKey("/KachetOverlays");
+        QPDFWriter w(pdf, dir.filePath(u"older.pdf"_s).toLocal8Bit().constData());
+        w.write();
+
+        MainWindow window;
+        window.show();
+        QVERIFY(QTest::qWaitForWindowActive(&window));
+        QVERIFY(window.openFile(dir.filePath(u"older.pdf"_s)));
+        const QList<Overlay> shown = window.pageView()->overlays();
+        QCOMPARE(shown.size(), 1);
+        QCOMPARE(shown.at(0).text, u"12/01/2026"_s);
+        // The editor's box sits so its baseline is where the saved text's was.
+        const qreal savedBaseline = 60 + 11 * 1.08;
+        QVERIFY2(qAbs(shown.at(0).rect.top() + 11 * shown.at(0).ascent - savedBaseline) < 0.01, "baseline moved");
+        QCOMPARE(shown.at(0).rect.left(), 150.0);
+        QVERIFY(!window.isWindowModified());
     }
 };
 

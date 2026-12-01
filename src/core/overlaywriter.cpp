@@ -132,37 +132,41 @@ QPDFObjectHandle subDictionary(QPDFObjectHandle res, const char *key)
     return d;
 }
 
-// /Rotate is inheritable, so look up the page tree.
-int rotationOf(QPDFPageObjectHelper &page)
-{
-    const QPDFObjectHandle r = page.getAttribute("/Rotate", false);
-    return r.isNumber() ? int(r.getNumericValue()) : 0;
-}
-
-PageGeometry geometryOf(QPDFPageObjectHelper &page)
-{
-    const QPDFObjectHandle box = page.getCropBox(false, false);
-    const auto r = box.getArrayAsRectangle();
-    return PageGeometry::fromBox(r.llx, r.lly, r.urx, r.ury, rotationOf(page));
-}
 } // namespace
 
-QByteArray OverlayWriter::encodeWinAnsi(const QString &text, QString *unsupported)
+namespace
 {
-    // WinAnsi matches Latin-1 except for 0x80-0x9F, which hold these characters.
+// WinAnsi matches Latin-1 except for 0x80-0x9F, which hold these characters.
+const QHash<char16_t, uchar> &winAnsiExtras()
+{
     static const QHash<char16_t, uchar> extra = {
         {u'€', 0x80}, {u'‚', 0x82}, {u'ƒ', 0x83}, {u'„', 0x84}, {u'…', 0x85}, {u'†', 0x86}, {u'‡', 0x87},
         {u'ˆ', 0x88}, {u'‰', 0x89}, {u'Š', 0x8A}, {u'‹', 0x8B}, {u'Œ', 0x8C}, {u'Ž', 0x8E}, {u'‘', 0x91},
         {u'’', 0x92}, {u'“', 0x93}, {u'”', 0x94}, {u'•', 0x95}, {u'–', 0x96}, {u'—', 0x97}, {u'˜', 0x98},
         {u'™', 0x99}, {u'š', 0x9A}, {u'›', 0x9B}, {u'œ', 0x9C}, {u'ž', 0x9E}, {u'Ÿ', 0x9F},
     };
+    return extra;
+}
+
+// The ZapfDingbats codes for the marks Kachet places.
+const QHash<char16_t, char> &dingbatMarks()
+{
+    static const QHash<char16_t, char> marks = {
+        {u'✓', '3'}, {u'✔', '4'}, {u'✕', '5'}, {u'✖', '6'}, {u'✗', '7'}, {u'✘', '8'},
+    };
+    return marks;
+}
+} // namespace
+
+QByteArray OverlayWriter::encodeWinAnsi(const QString &text, QString *unsupported)
+{
     QByteArray out;
     out.reserve(text.size());
     for (const QChar c : text) {
         const char16_t u = c.unicode();
         if ((u >= 0x20 && u < 0x7F) || (u >= 0xA0 && u <= 0xFF)) {
             out.append(char(u));
-        } else if (const auto it = extra.constFind(u); it != extra.constEnd()) {
+        } else if (const auto it = winAnsiExtras().constFind(u); it != winAnsiExtras().constEnd()) {
             out.append(char(*it));
         } else {
             out.append('?');
@@ -173,14 +177,22 @@ QByteArray OverlayWriter::encodeWinAnsi(const QString &text, QString *unsupporte
     return out;
 }
 
+QString OverlayWriter::decodeWinAnsi(const QByteArray &bytes)
+{
+    QString out;
+    for (const char b : bytes) {
+        const auto u = uchar(b);
+        const char16_t c = winAnsiExtras().key(u, u >= 0x80 && u < 0xA0 ? u'?' : char16_t(u));
+        out.append(QChar(c));
+    }
+    return out;
+}
+
 QByteArray OverlayWriter::encodeDingbats(const QString &text, QString *unsupported)
 {
-    static const QHash<char16_t, char> marks = {
-        {u'✓', '3'}, {u'✔', '4'}, {u'✕', '5'}, {u'✖', '6'}, {u'✗', '7'}, {u'✘', '8'},
-    };
     QByteArray out;
     for (const QChar c : text) {
-        if (const auto it = marks.constFind(c.unicode()); it != marks.constEnd()) {
+        if (const auto it = dingbatMarks().constFind(c.unicode()); it != dingbatMarks().constEnd()) {
             out.append(*it);
         } else {
             out.append('?');
@@ -188,6 +200,14 @@ QByteArray OverlayWriter::encodeDingbats(const QString &text, QString *unsupport
                 unsupported->append(c);
         }
     }
+    return out;
+}
+
+QString OverlayWriter::decodeDingbats(const QByteArray &bytes)
+{
+    QString out;
+    for (const char b : bytes)
+        out.append(QChar(dingbatMarks().key(b, u'?')));
     return out;
 }
 

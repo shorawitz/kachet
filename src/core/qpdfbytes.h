@@ -3,9 +3,12 @@
 
 #pragma once
 
+#include "pagegeometry.h"
+
 #include <QByteArray>
 
 #include <qpdf/QPDF.hh>
+#include <qpdf/QPDFPageObjectHelper.hh>
 #include <qpdf/QPDFWriter.hh>
 
 #include <string>
@@ -26,6 +29,15 @@ inline QByteArray qpdfBytes(QPDF &pdf)
 inline std::string qpdfString(const QByteArray &b)
 {
     return std::string(b.constData(), size_t(b.size()));
+}
+
+// How a page is shown: its CropBox and /Rotate (which is inheritable, so it is looked
+// up the page tree).
+inline PageGeometry geometryOf(QPDFPageObjectHelper &page)
+{
+    const QPDFObjectHandle rotate = page.getAttribute("/Rotate", false);
+    const auto r = page.getCropBox(false, false).getArrayAsRectangle();
+    return PageGeometry::fromBox(r.llx, r.lly, r.urx, r.ury, rotate.isNumber() ? int(rotate.getNumericValue()) : 0);
 }
 
 // Where Kachet records what it added, in the document catalog.

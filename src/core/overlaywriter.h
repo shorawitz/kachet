@@ -30,4 +30,7 @@ public:
     static QByteArray encodeWinAnsi(const QString &text, QString *unsupported = nullptr);
     // Check marks and crosses in ZapfDingbats' built-in encoding, '?' for anything else.
     static QByteArray encodeDingbats(const QString &text, QString *unsupported = nullptr);
+    // The other way, for reading back what Kachet wrote.
+    static QString decodeWinAnsi(const QByteArray &bytes);
+    static QString decodeDingbats(const QByteArray &bytes);
 };

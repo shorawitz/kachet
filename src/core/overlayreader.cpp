@@ -2,18 +2,19 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "overlayreader.h"
+#include "overlaywriter.h"
 #include "qpdfbytes.h"
 
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QRegularExpression>
 
 #include <qpdf/Buffer.hh>
 #include <qpdf/QPDFPageDocumentHelper.hh>
 #include <qpdf/QPDFPageObjectHelper.hh>
 
 #include <exception>
-#include <set>
 
 using namespace Qt::StringLiterals;
 
@@ -28,16 +29,20 @@ QByteArray streamData(QPDFObjectHandle stream)
 // The images OverlayWriter makes: 8-bit gray or RGB, with an optional gray soft mask.
 QImage decodeImage(QPDFObjectHandle stream)
 {
+    if (!stream.isStream())
+        return {};
     QPDFObjectHandle dict = stream.getDict();
-    const int w = dict.getKey("/Width").getIntValueAsInt();
-    const int h = dict.getKey("/Height").getIntValueAsInt();
+    const int w = dict.getKey("/Width").isInteger() ? dict.getKey("/Width").getIntValueAsInt() : 0;
+    const int h = dict.getKey("/Height").isInteger() ? dict.getKey("/Height").getIntValueAsInt() : 0;
     const bool gray = dict.getKey("/ColorSpace").isNameAndEquals("/DeviceGray");
+    if (w <= 0 || h <= 0)
+        return {};
     const QByteArray color = streamData(stream);
     QByteArray alpha;
     if (dict.getKey("/SMask").isStream())
         alpha = streamData(dict.getKey("/SMask"));
     const qsizetype channels = gray ? 1 : 3;
-    if (w <= 0 || h <= 0 || color.size() < qsizetype(w) * h * channels || (!alpha.isEmpty() && alpha.size() < qsizetype(w) * h))
+    if (color.size() < qsizetype(w) * h * channels || (!alpha.isEmpty() && alpha.size() < qsizetype(w) * h))
         return {};
 
     QImage img(w, h, QImage::Format_ARGB32);
@@ -60,6 +65,173 @@ bool sameObject(QPDFObjectHandle a, QPDFObjectHandle b)
 {
     return a.isIndirect() && b.isIndirect() && a.getObjGen() == b.getObjGen();
 }
+
+// What to take off one page: the content streams to keep, and the resource names
+// Kachet added.
+struct Lift {
+    QPDFPageObjectHelper *page = nullptr;
+    std::vector<QPDFObjectHandle> keep;
+    std::vector<std::string> xobjects;
+    std::vector<std::string> fonts;
+};
+
+void applyLift(const Lift &lift)
+{
+    QPDFObjectHandle page = lift.page->getObjectHandle();
+    if (lift.keep.empty())
+        page.removeKey("/Contents"); // the page had no content of its own
+    else
+        page.replaceKey("/Contents", lift.keep.size() == 1 ? lift.keep.front() : QPDFObjectHandle::newArray(lift.keep));
+    QPDFObjectHandle res = lift.page->getAttribute("/Resources", false);
+    if (!res.isDictionary())
+        return;
+    for (const auto &[kind, names] : {std::pair{"/XObject", &lift.xobjects}, std::pair{"/Font", &lift.fonts}}) {
+        QPDFObjectHandle dict = res.getKey(kind);
+        if (dict.isDictionary())
+            for (const std::string &name : *names)
+                dict.removeKey(name);
+    }
+}
+
+// Pages Kachet wrote on carry its streams in a fixed place: a "q" first, then "Q" and
+// Kachet's marked stream last. Returns the streams in between, or false if the page
+// doesn't have that shape any more.
+bool splitContents(QPDFObjectHandle contents, std::vector<QPDFObjectHandle> *keep, QPDFObjectHandle *ours)
+{
+    if (!contents.isArray() || contents.getArrayNItems() < 3)
+        return false;
+    const int n = contents.getArrayNItems();
+    for (int i = 1; i < n - 2; ++i)
+        keep->push_back(contents.getArrayItem(i));
+    if (ours)
+        *ours = contents.getArrayItem(n - 1);
+    return true;
+}
+
+// The pieces of Kachet's own drawing operators, as OverlayWriter writes them.
+const QString Num = u"(-?[0-9.]+)"_s;
+const QRegularExpression &imageLine()
+{
+    static const QRegularExpression re(u"^q %1 %1 %1 %1 %1 %1 cm %1 0 0 %1 0 0 cm /(\\S+) Do Q$"_s.arg(Num));
+    return re;
+}
+const QRegularExpression &textLine()
+{
+    static const QRegularExpression re(u"^q %1 %1 %1 %1 %1 %1 cm BT /(\\S+) %1 Tf %1 TL %1 %1 %1 rg 0 %1 Td (.*) ET Q$"_s.arg(Num));
+    return re;
+}
+const QRegularExpression &shownText()
+{
+    static const QRegularExpression re(u"<([0-9a-fA-F]*)> Tj"_s);
+    return re;
+}
+
+// Copies saved before Kachet kept a record: rebuild the overlays from Kachet's own
+// marked stream on each page. Changes nothing unless every page reads cleanly.
+OverlayReader::Result readUnrecorded(QPDF &pdf)
+{
+    OverlayReader::Result result;
+    std::vector<QPDFPageObjectHelper> pages = QPDFPageDocumentHelper(pdf).getAllPages();
+    std::vector<Lift> lifts;
+    auto fail = [&](int page) {
+        result = OverlayReader::Result();
+        result.problem = u"Page %1 was changed by another program after Kachet saved it."_s.arg(page + 1);
+        return result;
+    };
+
+    for (size_t p = 0; p < pages.size(); ++p) {
+        QPDFPageObjectHelper &page = pages[p];
+        const QPDFObjectHandle contents = page.getObjectHandle().getKey("/Contents");
+        if (!contents.isArray() || contents.getArrayNItems() < 3)
+            continue;
+        const int n = contents.getArrayNItems();
+        const QPDFObjectHandle last = contents.getArrayItem(n - 1);
+        if (!last.isStream())
+            continue;
+        const QByteArray marked = streamData(last);
+        if (!marked.startsWith("/Kachet BMC\n")) {
+            // Kachet's stream anywhere but last means another program added after it.
+            for (int i = 0; i < n - 1; ++i)
+                if (contents.getArrayItem(i).isStream() && streamData(contents.getArrayItem(i)).startsWith("/Kachet BMC\n"))
+                    return fail(int(p));
+            continue; // Kachet never wrote on this page
+        }
+
+        if (!contents.getArrayItem(0).isStream() || streamData(contents.getArrayItem(0)) != "q\n" || !contents.getArrayItem(n - 2).isStream()
+            || streamData(contents.getArrayItem(n - 2)) != "Q\n" || !marked.endsWith("EMC\n"))
+            return fail(int(p));
+
+        Lift lift;
+        lift.page = &page;
+        splitContents(contents, &lift.keep, nullptr);
+        const PageGeometry geometry = geometryOf(page);
+        const QPDFObjectHandle res = page.getAttribute("/Resources", false);
+        auto resource = [&](const char *kind, const std::string &name) {
+            const QPDFObjectHandle dict = res.isDictionary() ? res.getKey(kind) : QPDFObjectHandle();
+            return dict.isDictionary() ? dict.getKey(name) : QPDFObjectHandle();
+        };
+
+        const QList<QByteArray> lines = marked.split('\n');
+        for (qsizetype i = 1; i < lines.size(); ++i) {
+            const QString line = QString::fromLatin1(lines.at(i));
+            if (line.isEmpty() || line == u"EMC"_s)
+                continue;
+            Overlay o;
+            o.page = int(p);
+            if (const QRegularExpressionMatch m = imageLine().match(line); m.hasMatch()) {
+                const QPointF bottomLeft = geometry.fromUser({m.captured(5).toDouble(), m.captured(6).toDouble()});
+                const qreal w = m.captured(7).toDouble();
+                const qreal h = m.captured(8).toDouble();
+                const std::string name = "/" + m.captured(9).toStdString();
+                o.kind = Overlay::Kind::Image;
+                o.rect = QRectF(bottomLeft.x(), bottomLeft.y() - h, w, h);
+                o.image = decodeImage(resource("/XObject", name));
+                if (o.image.isNull())
+                    return fail(int(p));
+                lift.xobjects.push_back(name);
+            } else if (const QRegularExpressionMatch m = textLine().match(line); m.hasMatch()) {
+                const QPointF bottomLeft = geometry.fromUser({m.captured(5).toDouble(), m.captured(6).toDouble()});
+                const std::string name = "/" + m.captured(7).toStdString();
+                const QPDFObjectHandle font = resource("/Font", name);
+                if (!font.isDictionary())
+                    return fail(int(p));
+                o.font = font.getKey("/BaseFont").isNameAndEquals("/ZapfDingbats") ? Overlay::Font::ZapfDingbats : Overlay::Font::Helvetica;
+                o.fontSize = m.captured(8).toDouble();
+                const qreal leading = m.captured(9).toDouble();
+                o.color = QColor::fromRgbF(float(m.captured(10).toDouble()), float(m.captured(11).toDouble()), float(m.captured(12).toDouble()));
+                const qreal firstBaseline = m.captured(13).toDouble(); // above the box's bottom
+                QStringList text;
+                for (auto it = shownText().globalMatch(m.captured(14)); it.hasNext();) {
+                    const QByteArray bytes = QByteArray::fromHex(it.next().captured(1).toLatin1());
+                    text << (o.font == Overlay::Font::ZapfDingbats ? OverlayWriter::decodeDingbats(bytes) : OverlayWriter::decodeWinAnsi(bytes));
+                }
+                if (text.isEmpty() || o.fontSize <= 0)
+                    return fail(int(p));
+                // The editor's box is one line spacing tall per line, so the box height,
+                // and from it where the first baseline sits, follow exactly.
+                const qreal h = leading * text.size();
+                o.text = text.join(u'\n');
+                o.lineHeight = leading / o.fontSize;
+                o.ascent = (h - firstBaseline) / o.fontSize;
+                o.rect = QRectF(bottomLeft.x(), bottomLeft.y() - h, 0, h);
+                if (std::find(lift.fonts.begin(), lift.fonts.end(), name) == lift.fonts.end())
+                    lift.fonts.push_back(name);
+            } else {
+                return fail(int(p));
+            }
+            result.overlays.append(o);
+        }
+        lifts.push_back(std::move(lift));
+    }
+    if (lifts.empty())
+        return OverlayReader::Result(); // an ordinary PDF
+
+    for (const Lift &lift : lifts)
+        applyLift(lift);
+    result.cleanPdf = qpdfBytes(pdf);
+    result.found = true;
+    return result;
+}
 } // namespace
 
 OverlayReader::Result OverlayReader::read(const QByteArray &bytes)
@@ -72,7 +244,7 @@ OverlayReader::Result OverlayReader::read(const QByteArray &bytes)
         QPDFObjectHandle root = pdf.getRoot();
         QPDFObjectHandle record = root.getKey(KachetRecordKey);
         if (!record.isDictionary())
-            return result; // an ordinary PDF
+            return readUnrecorded(pdf);
 
         auto fail = [&](const QString &why) {
             result.problem = why;
@@ -93,11 +265,6 @@ OverlayReader::Result OverlayReader::read(const QByteArray &bytes)
 
         // Check every page first and change nothing until all of them match, so a file
         // another program has edited is left exactly as it is.
-        struct Lift {
-            QPDFPageObjectHelper *page;
-            std::vector<QPDFObjectHandle> keep;
-            QPDFObjectHandle entry;
-        };
         std::vector<Lift> lifts;
         for (int e = 0; e < pagesRecord.getArrayNItems(); ++e) {
             QPDFObjectHandle entry = pagesRecord.getArrayItem(e);
@@ -111,18 +278,25 @@ OverlayReader::Result OverlayReader::read(const QByteArray &bytes)
 
             const QPDFObjectHandle ours = entry.getKey("/Contents");
             const QPDFObjectHandle contents = pages[size_t(index)].getObjectHandle().getKey("/Contents");
-            if (!ours.isArray() || ours.getArrayNItems() != 3 || !contents.isArray())
-                return fail(u"Page %1 was changed by another program after Kachet saved it."_s.arg(index + 1));
+            const QString changed = u"Page %1 was changed by another program after Kachet saved it."_s.arg(index + 1);
+            if (!ours.isArray() || ours.getArrayNItems() != 3 || !contents.isArray() || contents.getArrayNItems() < 3)
+                return fail(changed);
             // Ours must still be first (the "q"), and second-to-last and last.
             const int n = contents.getArrayNItems();
-            if (n < 3 || !sameObject(contents.getArrayItem(0), ours.getArrayItem(0)) || !sameObject(contents.getArrayItem(n - 2), ours.getArrayItem(1))
+            if (!sameObject(contents.getArrayItem(0), ours.getArrayItem(0)) || !sameObject(contents.getArrayItem(n - 2), ours.getArrayItem(1))
                 || !sameObject(contents.getArrayItem(n - 1), ours.getArrayItem(2)))
-                return fail(u"Page %1 was changed by another program after Kachet saved it."_s.arg(index + 1));
+                return fail(changed);
 
-            std::vector<QPDFObjectHandle> keep;
-            for (int i = 1; i < n - 2; ++i)
-                keep.push_back(contents.getArrayItem(i));
-            lifts.push_back({&pages[size_t(index)], keep, entry});
+            Lift lift;
+            lift.page = &pages[size_t(index)];
+            splitContents(contents, &lift.keep, nullptr);
+            for (const auto &[kind, names] : {std::pair{"/XObject", &lift.xobjects}, std::pair{"/Font", &lift.fonts}}) {
+                const QPDFObjectHandle list = entry.getKey(kind);
+                for (int i = 0; list.isArray() && i < list.getArrayNItems(); ++i)
+                    if (list.getArrayItem(i).isName())
+                        names->push_back(list.getArrayItem(i).getName());
+            }
+            lifts.push_back(std::move(lift));
             pageIndexOfEntry.append(index);
         }
 
@@ -157,23 +331,8 @@ OverlayReader::Result OverlayReader::read(const QByteArray &bytes)
         }
 
         // All checks passed: take Kachet's streams and resource names back out.
-        for (Lift &lift : lifts) {
-            QPDFObjectHandle page = lift.page->getObjectHandle();
-            if (lift.keep.empty())
-                page.removeKey("/Contents"); // the page had no content of its own
-            else
-                page.replaceKey("/Contents", lift.keep.size() == 1 ? lift.keep.front() : QPDFObjectHandle::newArray(lift.keep));
-            QPDFObjectHandle res = lift.page->getAttribute("/Resources", false);
-            for (const char *kind : {"/XObject", "/Font"}) {
-                const QPDFObjectHandle names = lift.entry.getKey(kind);
-                QPDFObjectHandle dict = res.isDictionary() ? res.getKey(kind) : QPDFObjectHandle();
-                if (!names.isArray() || !dict.isDictionary())
-                    continue;
-                for (int i = 0; i < names.getArrayNItems(); ++i)
-                    if (names.getArrayItem(i).isName())
-                        dict.removeKey(names.getArrayItem(i).getName());
-            }
-        }
+        for (const Lift &lift : lifts)
+            applyLift(lift);
         root.removeKey(KachetRecordKey);
         result.cleanPdf = qpdfBytes(pdf);
         result.found = true;
