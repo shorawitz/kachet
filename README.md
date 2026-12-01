@@ -74,6 +74,7 @@ cmake --install build
 
 | Keys | Does |
 |---|---|
+| Ctrl+P | Print (with everything you added; File > Print Preview to check first) |
 | Ctrl+T | Add text: click on the page, then type (Enter for a new line) |
 | Ctrl+G | Add your signature: click on the page to place it |
 | Ctrl+K / Ctrl+Shift+K | Tick / cross a box: click on it |
