@@ -36,6 +36,11 @@ public:
     // Sets the value in the document (the caller re-renders the page).
     void setValue(const QVariant &value);
 
+    // The outline shown when Tab moves onto a check box, radio button or choice.
+    void setFocusRing(bool on);
+    bool hasFocusRing() const { return m_ring; }
+    bool isTextKind() const { return m_kind == Kind::Text || m_kind == Kind::MultilineText || m_kind == Kind::Password; }
+
     QRectF boundingRect() const override;
     void paint(QPainter *painter, const QStyleOptionGraphicsItem *option, QWidget *widget) override;
 
@@ -53,4 +58,5 @@ private:
     int m_page;
     QSizeF m_size;
     bool m_hover = false;
+    bool m_ring = false;
 };

@@ -78,6 +78,14 @@ void FormFieldItem::setValue(const QVariant &value)
     update();
 }
 
+void FormFieldItem::setFocusRing(bool on)
+{
+    if (m_ring == on)
+        return;
+    m_ring = on;
+    update();
+}
+
 QRectF FormFieldItem::boundingRect() const
 {
     return QRectF(QPointF(0, 0), m_size);
@@ -87,8 +95,15 @@ void FormFieldItem::paint(QPainter *painter, const QStyleOptionGraphicsItem *, Q
 {
     // Light blue, like Okular's "Show Forms", a little stronger under the pointer.
     painter->setPen(Qt::NoPen);
-    painter->setBrush(QColor(0x3d, 0xae, 0xe9, m_hover ? 70 : 38));
+    painter->setBrush(QColor(0x3d, 0xae, 0xe9, m_hover || m_ring ? 70 : 38));
     painter->drawRect(boundingRect());
+    if (m_ring) {
+        QPen pen(QColor(0x3d, 0xae, 0xe9), 2);
+        pen.setCosmetic(true);
+        painter->setPen(pen);
+        painter->setBrush(Qt::NoBrush);
+        painter->drawRect(boundingRect());
+    }
 }
 
 void FormFieldItem::mousePressEvent(QGraphicsSceneMouseEvent *event)
