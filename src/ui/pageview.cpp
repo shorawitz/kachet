@@ -180,7 +180,10 @@ void PageView::restoreOverlays(const QList<Overlay> &overlays)
             TextOverlayItem *item = createText(o.page, o.fontSize, o.font);
             item->setPlainText(o.text);
             item->setDefaultTextColor(o.color);
-            item->setPos(o.rect.topLeft());
+            // Line the first baseline up with where the saved text's sits, whatever
+            // metrics the box was saved with.
+            const qreal baseline = o.rect.top() + o.fontSize * o.ascent;
+            item->setPos(o.rect.left(), baseline - o.fontSize * item->toOverlay(o.page).ascent);
         }
     }
 }
