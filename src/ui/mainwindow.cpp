@@ -410,6 +410,9 @@ bool MainWindow::openFile(const QString &path)
         }
         if (info.emptySignatureFields > 0)
             parts << i18n("Signature fields (in yellow) are signed with Sign Digitally.");
+        if (const int uncalculated = m_view->uncalculatedFields(); uncalculated > 0 && fillable > 0)
+            parts << i18np("1 field is worked out by a script Kachet doesn't run: check it before saving.",
+                           "%1 fields are worked out by scripts Kachet doesn't run: check them before saving.", uncalculated);
         parts << i18n("You can still add text, marks and signatures on top.");
         m_notice->setMessageType(KMessageWidget::Information);
         m_notice->setText(parts.join(u' '));

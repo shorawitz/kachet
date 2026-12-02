@@ -22,6 +22,11 @@ PdfInfo inspectPdf(const QByteArray &pdf)
         if (acroForm.isDictionary()) {
             const QPDFObjectHandle fields = acroForm.getKey("/Fields");
             info.hasFormFields = fields.isArray() && fields.getArrayNItems() > 0;
+            QPDFObjectHandle order = acroForm.getKey("/CO");
+            if (order.isArray())
+                for (QPDFObjectHandle field : order.getArrayAsVector())
+                    if (field.isDictionary())
+                        info.calculationOrder << QString::fromStdString(QPDFFormFieldObjectHelper(field).getFullyQualifiedName());
             // One pass over the fields: fill-in ones (and how many their maker locked),
             // signatures, and signature fields still waiting to be signed. Signed means a
             // signature field holding a signature (/V), not just /SigFlags: forms often

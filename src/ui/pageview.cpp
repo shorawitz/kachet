@@ -5,6 +5,7 @@
 #include "formfields.h"
 #include "overlayitems.h"
 #include "undocommands.h"
+#include "fieldcalc.h"
 #include "fieldformat.h"
 #include "pdfinspector.h"
 
@@ -93,8 +94,9 @@ bool PageView::load(const QByteArray &pdf, QString *error)
 
     clear();
     m_document = std::move(doc);
-    const QStringList required = inspectPdf(pdf).requiredFields;
-    m_requiredFields = QSet<QString>(required.cbegin(), required.cend());
+    const PdfInfo info = inspectPdf(pdf);
+    m_requiredFields = QSet<QString>(info.requiredFields.cbegin(), info.requiredFields.cend());
+    m_calculationOrder = info.calculationOrder;
     for (int i = 0; i < m_document->numPages(); ++i) {
         std::unique_ptr<Poppler::Page> page = m_document->page(i);
         const QSizeF size = page ? page->pageSizeF() : QSizeF(612, 792);
@@ -135,6 +137,10 @@ void PageView::clear()
     m_focusedField = nullptr;
     m_fieldItems.clear();
     scene()->clear();
+    m_fieldsByName.clear();
+    m_fieldNames.clear();
+    m_calculations.clear();
+    m_uncalculatedFields = 0;
     m_fieldStore.clear(); // after the items that point at them are gone
     m_fieldsChanged = false;
     m_pages.clear();
@@ -740,20 +746,72 @@ void PageView::mouseReleaseEvent(QMouseEvent *event)
         m_undo->push(new MoveOverlaysCommand(before, after));
 }
 
+namespace
+{
+QString scriptOf(const Poppler::FormField *field, Poppler::FormField::AdditionalActionType type)
+{
+    const std::unique_ptr<Poppler::Link> link = field->additionalAction(type);
+    return link && link->linkType() == Poppler::Link::JavaScript ? static_cast<Poppler::LinkJavaScript *>(link.get())->script() : QString();
+}
+
+FieldFormat::Rule ruleOf(const Poppler::FormField *field)
+{
+    return FieldFormat::parse(scriptOf(field, Poppler::FormField::FieldModified), scriptOf(field, Poppler::FormField::FormatField),
+                              scriptOf(field, Poppler::FormField::ValidateField));
+}
+
+// A field's value as a calculation reads it: the text, or a choice's chosen entry.
+QString calculationValue(const Poppler::FormField *field)
+{
+    if (field->type() == Poppler::FormField::FormText)
+        return static_cast<const Poppler::FormFieldText *>(field)->text();
+    const auto *choice = static_cast<const Poppler::FormFieldChoice *>(field);
+    if (choice->isEditable() && !choice->editChoice().isEmpty())
+        return choice->editChoice();
+    const QList<int> chosen = choice->currentChoices();
+    return chosen.isEmpty() ? QString() : choice->choices().value(chosen.constFirst());
+}
+} // namespace
+
 void PageView::createFields()
 {
+    QHash<QString, FieldCalculation> calculations; // by the field they fill in
+    QStringList calculatedInOrder;
+    QSet<QString> uncalculated;
     for (int i = 0; i < m_pages.size(); ++i) {
         std::unique_ptr<Poppler::Page> page = m_document->page(i);
         if (!page)
             continue;
         const QSizeF size = m_pages.at(i)->rect().size();
-        for (std::unique_ptr<Poppler::FormField> &field : page->formFields()) {
+        for (std::unique_ptr<Poppler::FormField> &owned : page->formFields()) {
+            // Every field is kept: calculations read and fill in locked and hidden ones too.
+            m_fieldStore.push_back(std::move(owned));
+            Poppler::FormField *field = m_fieldStore.back().get();
+            const QString fullName = field->fullyQualifiedName();
+            if (field->type() == Poppler::FormField::FormText || field->type() == Poppler::FormField::FormChoice) {
+                if (!m_fieldsByName.contains(fullName))
+                    m_fieldNames << fullName;
+                m_fieldsByName.insert(fullName, {field, i});
+            }
+            if (field->type() == Poppler::FormField::FormText && !calculations.contains(fullName) && !uncalculated.contains(fullName)) {
+                const QString script = scriptOf(field, Poppler::FormField::CalculateField);
+                if (!script.trimmed().isEmpty()) {
+                    const FieldCalc::Calculation calculation = FieldCalc::parse(script);
+                    if (calculation.kind == FieldCalc::Calculation::Kind::None) {
+                        uncalculated.insert(fullName);
+                    } else {
+                        calculations.insert(fullName, {fullName, calculation, ruleOf(field)});
+                        calculatedInOrder << fullName;
+                    }
+                }
+            }
+
             if (!field->isVisible() || field->isReadOnly())
                 continue;
             FormFieldItem::Kind kind;
             switch (field->type()) {
             case Poppler::FormField::FormText: {
-                auto *text = static_cast<Poppler::FormFieldText *>(field.get());
+                auto *text = static_cast<Poppler::FormFieldText *>(field);
                 if (text->textType() == Poppler::FormFieldText::FileSelect)
                     continue;
                 kind = text->isPassword() ? FormFieldItem::Kind::Password
@@ -762,7 +820,7 @@ void PageView::createFields()
                 break;
             }
             case Poppler::FormField::FormButton: {
-                const auto type = static_cast<Poppler::FormFieldButton *>(field.get())->buttonType();
+                const auto type = static_cast<Poppler::FormFieldButton *>(field)->buttonType();
                 if (type == Poppler::FormFieldButton::Push)
                     continue;
                 kind = type == Poppler::FormFieldButton::Radio ? FormFieldItem::Kind::Radio : FormFieldItem::Kind::CheckBox;
@@ -773,7 +831,7 @@ void PageView::createFields()
                 break;
             case Poppler::FormField::FormSignature:
                 // Only empty ones: a signed field is part of the page now.
-                if (static_cast<Poppler::FormFieldSignature *>(field.get())->signatureType() != Poppler::FormFieldSignature::UnsignedSignature)
+                if (static_cast<Poppler::FormFieldSignature *>(field)->signatureType() != Poppler::FormFieldSignature::UnsignedSignature)
                     continue;
                 kind = FormFieldItem::Kind::Signature;
                 break;
@@ -783,22 +841,51 @@ void PageView::createFields()
             // Poppler gives the field's place as a fraction of the page as shown.
             const QRectF r = field->rect().normalized();
             const QRectF rect(r.x() * size.width(), r.y() * size.height(), r.width() * size.width(), r.height() * size.height());
-            auto *item = new FormFieldItem(field.get(), kind, i, rect, m_pages.at(i));
+            auto *item = new FormFieldItem(field, kind, i, rect, m_pages.at(i));
             item->setZValue(-0.5); // over the page picture, under anything added
-            item->setRequired(m_requiredFields.contains(field->fullyQualifiedName()));
-            if (item->isTextKind() && kind != FormFieldItem::Kind::Password) {
-                const auto script = [&field](Poppler::FormField::AdditionalActionType type) {
-                    const std::unique_ptr<Poppler::Link> link = field->additionalAction(type);
-                    return link && link->linkType() == Poppler::Link::JavaScript ? static_cast<Poppler::LinkJavaScript *>(link.get())->script() : QString();
-                };
-                item->setRule(FieldFormat::parse(script(Poppler::FormField::FieldModified), script(Poppler::FormField::FormatField),
-                                                 script(Poppler::FormField::ValidateField)));
-            }
+            item->setRequired(m_requiredFields.contains(fullName));
+            if (item->isTextKind() && kind != FormFieldItem::Kind::Password)
+                item->setRule(ruleOf(field));
             connect(item, &FormFieldItem::activated, this, &PageView::activateField);
             m_fieldItems.append(item);
-            m_fieldStore.push_back(std::move(field));
         }
     }
+    // In the form's calculation order (/CO), then any it leaves out, as they come.
+    std::stable_sort(calculatedInOrder.begin(), calculatedInOrder.end(), [this](const QString &a, const QString &b) {
+        const qsizetype ia = m_calculationOrder.indexOf(a), ib = m_calculationOrder.indexOf(b);
+        return (ia < 0 ? std::numeric_limits<qsizetype>::max() : ia) < (ib < 0 ? std::numeric_limits<qsizetype>::max() : ib);
+    });
+    for (const QString &name : std::as_const(calculatedInOrder))
+        m_calculations << calculations.value(name);
+    m_uncalculatedFields = int(uncalculated.size());
+}
+
+QSet<int> PageView::recalculate()
+{
+    QSet<int> pages;
+    const auto valuesOf = [this](const QString &name) {
+        // One field, or every field of a group ("line" for line.1, line.2...).
+        QStringList values;
+        for (const QString &n : std::as_const(m_fieldNames))
+            if (n == name || (n.startsWith(name) && n.at(name.size()) == u'.'))
+                values << calculationValue(m_fieldsByName.value(n).first);
+        return values;
+    };
+    for (const FieldCalculation &c : std::as_const(m_calculations)) {
+        const std::optional<double> result = FieldCalc::evaluate(c.calculation, valuesOf);
+        const QString value = result ? FieldCalc::plain(*result) : QString();
+        const QString shown = FieldFormat::shown(c.rule, value);
+        for (const auto &[field, page] : m_fieldsByName.values(c.target)) {
+            auto *text = static_cast<Poppler::FormFieldText *>(field);
+            if (text->text() == value)
+                continue;
+            text->setText(value);
+            if (shown != value)
+                text->setAppearanceText(shown);
+            pages.insert(page);
+        }
+    }
+    return pages;
 }
 
 QList<FormFieldItem *> PageView::fieldsInTabOrder() const
@@ -883,9 +970,14 @@ bool PageView::editingField() const
 void PageView::fieldChanged(int page)
 {
     m_fieldsChanged = true;
-    if (page >= 0 && page < m_renderedScale.size())
-        m_renderedScale[page] = 0; // Poppler draws the new value: render the page again
-    m_thumbnailBase.remove(page);
+    // Totals and the like follow (and follow undo too, as it comes through here).
+    QSet<int> pages = recalculate();
+    pages.insert(page);
+    for (const int p : std::as_const(pages)) {
+        if (p >= 0 && p < m_renderedScale.size())
+            m_renderedScale[p] = 0; // Poppler draws the new value: render the page again
+        m_thumbnailBase.remove(p);
+    }
     renderPages();
     Q_EMIT modified();
 }

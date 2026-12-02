@@ -33,23 +33,6 @@ using namespace Qt::StringLiterals;
 
 namespace
 {
-// The text drawn in a field's appearance (what every reader shows), from saved bytes.
-QByteArray appearanceOf(const QByteArray &pdf, const std::string &fieldName)
-{
-    QPDF q;
-    q.processMemoryFile("form", pdf.constData(), size_t(pdf.size()));
-    for (QPDFFormFieldObjectHelper &f : QPDFAcroFormDocumentHelper(q).getFormFields()) {
-        if (f.getFullyQualifiedName() != fieldName)
-            continue;
-        QPDFObjectHandle normal = f.getObjectHandle().getKey("/AP").getKey("/N");
-        if (normal.isStream()) {
-            const auto data = normal.getStreamData();
-            return QByteArray(reinterpret_cast<const char *>(data->getBuffer()), qsizetype(data->getSize()));
-        }
-    }
-    return {};
-}
-
 // Answers the next modal dialog by clicking the button whose text contains `button`.
 void answerDialog(const QString &button, bool *seen)
 {
