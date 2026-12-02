@@ -60,7 +60,7 @@ roadmap for what v1 still needs.
 scripts/install-deps.sh          # once, needs sudo
 cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug
 cmake --build build
-QT_QPA_PLATFORM=offscreen ctest --test-dir build   # tests
+ctest --test-dir build   # tests (always off-screen)
 ./build/bin/kachet [file.pdf]
 
 # Install for your user (app menu entry + `kachet` on PATH); re-run after rebuilding
