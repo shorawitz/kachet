@@ -62,3 +62,7 @@ ecm_add_test(signflowtest.cpp
     TEST_NAME signflowtest
     LINK_LIBRARIES kachetui PkgConfig::QPDF Qt6::Test
 )
+
+# Every test runs off-screen: no window ever opens on the desktop, whoever runs ctest.
+get_property(KACHET_TESTS DIRECTORY PROPERTY TESTS)
+set_tests_properties(${KACHET_TESTS} PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
