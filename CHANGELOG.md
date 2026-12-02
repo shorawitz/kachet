@@ -3,7 +3,9 @@
 
 # Changelog
 
-## Unreleased
+## 0.2.0 (2026-12-02)
+
+Signed PDFs stay signed, and text in any alphabet.
 
 - Text in any alphabet: Polish, Greek, Cyrillic, Chinese and so on are saved as real,
   searchable text, with just the characters used embedded, instead of turning into “?”.
