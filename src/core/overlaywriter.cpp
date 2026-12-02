@@ -220,58 +220,125 @@ QByteArray utf16Hex(const QString &text)
     return out;
 }
 
-// Rewrites the targets in a ToUnicode CMap's bfchar and bfrange sections.
-QByteArray fixCMap(const QByteArray &cmap)
+// A ToUnicode CMap's mappings: glyph code -> the text it stands for.
+QMap<uint, QString> parseCMap(const QByteArray &cmap)
 {
     static const QRegularExpression token(QStringLiteral("<([0-9A-Fa-f]*)>|\\[|\\]|beginbfchar|endbfchar|beginbfrange|endbfrange"));
-    const QString text = QString::fromLatin1(cmap);
-    QString out;
-    qsizetype last = 0;
+    auto textOf = [](const QString &hex) {
+        QString out;
+        for (qsizetype i = 0; i + 4 <= hex.size(); i += 4)
+            out += QChar(char16_t(hex.mid(i, 4).toUShort(nullptr, 16)));
+        return out;
+    };
+    QMap<uint, QString> map;
     enum { None, Char, Range } section = None;
-    int position = 0; // of the hex string within its entry
+    QList<QString> entry; // the hex strings of the entry so far
     bool inArray = false;
-    for (auto it = token.globalMatch(text); it.hasNext();) {
+    QStringList array;
+    for (auto it = token.globalMatch(QString::fromLatin1(cmap)); it.hasNext();) {
         const QRegularExpressionMatch m = it.next();
         const QString t = m.captured(0);
-        out += text.mid(last, m.capturedStart() - last);
-        last = m.capturedEnd();
-        QString replacement = t;
-        if (t == u"beginbfchar"_s) {
-            section = Char;
-            position = 0;
-        } else if (t == u"beginbfrange"_s) {
-            section = Range;
-            position = 0;
+        if (t == u"beginbfchar"_s || t == u"beginbfrange"_s) {
+            section = t == u"beginbfchar"_s ? Char : Range;
+            entry.clear();
         } else if (t.startsWith(u"end"_s)) {
             section = None;
         } else if (t == u"["_s) {
             inArray = true;
+            array.clear();
         } else if (t == u"]"_s) {
             inArray = false;
-            position = 0;
-        } else if (section != None) {
-            // bfchar: <code> <text>. bfrange: <first> <last> <text> or [<text> ...].
-            const bool target = inArray || (section == Char && position == 1) || (section == Range && position == 2);
-            if (target) {
-                const QString hex = m.captured(1);
-                QString meant;
-                for (qsizetype i = 0; i + 4 <= hex.size(); i += 4)
-                    meant += QChar(char16_t(hex.mid(i, 4).toUShort(nullptr, 16)));
-                replacement = u'<' + QString::fromLatin1(utf16Hex(everydayCharacters(meant))) + u'>';
+            if (section == Range && entry.size() == 2) {
+                const uint first = entry.at(0).toUInt(nullptr, 16);
+                for (qsizetype i = 0; i < array.size(); ++i)
+                    map.insert(first + uint(i), textOf(array.at(i)));
             }
-            if (!inArray)
-                position = (position + 1) % (section == Char ? 2 : 3);
+            entry.clear();
+        } else if (section != None) {
+            if (inArray) {
+                array.append(m.captured(1));
+                continue;
+            }
+            entry.append(m.captured(1));
+            if (section == Char && entry.size() == 2) {
+                map.insert(entry.at(0).toUInt(nullptr, 16), textOf(entry.at(1)));
+                entry.clear();
+            } else if (section == Range && entry.size() == 3) {
+                // <first> <last> <text>: the last character counts up along the range.
+                const uint first = entry.at(0).toUInt(nullptr, 16);
+                const uint last = entry.at(1).toUInt(nullptr, 16);
+                QString text = textOf(entry.at(2));
+                for (uint code = first; code <= last && !text.isEmpty(); ++code) {
+                    map.insert(code, text);
+                    text.back() = QChar(char16_t(text.back().unicode() + 1));
+                }
+                entry.clear();
+            }
         }
-        out += replacement;
     }
-    out += text.mid(last);
-    return out.toLatin1();
+    return map;
+}
+
+QByteArray writeCMap(const QMap<uint, QString> &map)
+{
+    QByteArray entries;
+    int inBlock = 0;
+    QByteArray block;
+    auto flush = [&] {
+        if (inBlock)
+            entries += QByteArray::number(inBlock) + " beginbfchar\n" + block + "endbfchar\n";
+        block.clear();
+        inBlock = 0;
+    };
+    for (auto it = map.cbegin(); it != map.cend(); ++it) {
+        if (it.value().isEmpty())
+            continue;
+        block += '<' + QByteArray::number(it.key(), 16).rightJustified(4, '0').toUpper() + "> <" + utf16Hex(it.value()) + ">\n";
+        if (++inBlock == 100) // at most 100 entries to a block
+            flush();
+    }
+    flush();
+    return "/CIDInit /ProcSet findresource begin\n12 dict begin\nbegincmap\n"
+           "/CIDSystemInfo << /Registry (Adobe) /Ordering (UCS) /Supplement 0 >> def\n"
+           "/CMapName /Adobe-Identity-UCS def\n/CMapType 2 def\n"
+           "1 begincodespacerange\n<0000> <FFFF>\nendcodespacerange\n"
+        + entries + "endcmap\nCMapName currentdict /CMap defineresource pop\nend\nend\n";
+}
+
+// The text each glyph of a drawn font stands for. Qt names, for each glyph, the first
+// character the font's own table gives it, and nothing for the glyphs a script's shaping
+// makes (joined Arabic letters in many fonts, Indic conjuncts). Kachet knows what was
+// typed for every glyph it drew, and Qt numbers a font's glyphs in the order they were
+// first drawn, so it can say. Qt's own answers are kept when its numbering doesn't line
+// up with Kachet's, with the everyday characters put back.
+QByteArray toUnicodeFor(const QByteArray &qtCMap, const OverlayText::Glyphs::Font *drawn)
+{
+    QMap<uint, QString> qt = parseCMap(qtCMap);
+    for (QString &text : qt)
+        text = everydayCharacters(text);
+    if (!drawn)
+        return writeCMap(qt);
+    QMap<uint, QString> ours;
+    for (qsizetype i = 0; i < drawn->glyphs.size(); ++i) // glyph 0 is the font's "missing" glyph
+        ours.insert(uint(i + 1), drawn->glyphs.at(i).characters);
+    for (auto it = qt.cbegin(); it != qt.cend(); ++it) {
+        const QString mine = ours.value(it.key());
+        const auto plain = [](const QString &t) {
+            return t.normalized(QString::NormalizationForm_KC);
+        };
+        if (it.key() != 0 && !it.value().isEmpty() && !mine.isEmpty() && plain(it.value()) != plain(mine) && it.value() != u" "_s)
+            return writeCMap(qt); // numbered differently: keep Qt's
+    }
+    for (auto it = qt.cbegin(); it != qt.cend(); ++it)
+        if (ours.value(it.key()).isEmpty())
+            ours.insert(it.key(), it.value());
+    return writeCMap(ours);
 }
 
 // Such text boxes drawn by Qt's PDF writer, one page each, with the editor's own layout
 // and fonts: Qt embeds just the characters used, as real text, and fonts are shared
 // between the pages.
-QByteArray drawText(const QList<const Overlay *> &boxes)
+QByteArray drawText(const QList<const Overlay *> &boxes, OverlayText::Glyphs *glyphs)
 {
     QByteArray bytes;
     QBuffer buffer(&bytes);
@@ -292,7 +359,7 @@ QByteArray drawText(const QList<const Overlay *> &boxes)
         }
         painter.save();
         painter.translate(paddingOf(*boxes.at(i)), paddingOf(*boxes.at(i)));
-        OverlayText::draw(&painter, *boxes.at(i));
+        OverlayText::draw(&painter, *boxes.at(i), glyphs);
         painter.restore();
     }
     painter.end();
@@ -385,16 +452,24 @@ OverlayWriter::Result OverlayWriter::write(const QByteArray &originalPdf, const 
         auto drawn = std::make_unique<QPDF>();
         std::vector<QPDFPageObjectHelper> drawnPages;
         if (!toDraw.isEmpty()) {
-            drawnBytes = drawText(toDraw);
+            OverlayText::Glyphs glyphs;
+            drawnBytes = drawText(toDraw, &glyphs);
+            glyphs.name();
             drawn->setSuppressWarnings(true);
             drawn->processMemoryFile("drawn text", drawnBytes.constData(), size_t(drawnBytes.size()));
             for (QPDFObjectHandle &object : drawn->getAllObjects()) {
                 QPDFObjectHandle map = object.isDictionary() ? object.getKey("/ToUnicode") : QPDFObjectHandle();
-                if (map.isInitialized() && map.isStream()) {
-                    const std::shared_ptr<Buffer> data = map.getStreamData(qpdf_dl_generalized);
-                    const QByteArray fixed = fixCMap(QByteArray(reinterpret_cast<const char *>(data->getBuffer()), qsizetype(data->getSize())));
-                    map.replaceStreamData(qpdfString(fixed), QPDFObjectHandle::newNull(), QPDFObjectHandle::newNull());
-                }
+                if (!map.isInitialized() || !map.isStream())
+                    continue;
+                // The font's name, without a subset tag ("ABCDEF+").
+                QString name = object.getKey("/BaseFont").isName() ? QString::fromStdString(object.getKey("/BaseFont").getName()).mid(1) : QString();
+                if (name.size() > 7 && name.at(6) == u'+')
+                    name = name.mid(7);
+                const auto font = glyphs.byFont.constFind(name);
+                const std::shared_ptr<Buffer> data = map.getStreamData(qpdf_dl_generalized);
+                const QByteArray fixed = toUnicodeFor(QByteArray(reinterpret_cast<const char *>(data->getBuffer()), qsizetype(data->getSize())),
+                                                      font == glyphs.byFont.constEnd() ? nullptr : &*font);
+                map.replaceStreamData(qpdfString(fixed), QPDFObjectHandle::newNull(), QPDFObjectHandle::newNull());
             }
             drawnPages = QPDFPageDocumentHelper(*drawn).getAllPages();
             if (drawnPages.size() != size_t(toDraw.size())) {
