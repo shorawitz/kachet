@@ -32,7 +32,8 @@ struct Overlay {
     QRectF rect;
 
     // Text: plain text, one line per '\n', drawn in Helvetica (built into every PDF reader,
-    // so no font is stored in the file).
+    // so no font is stored in the file). Text Helvetica's encoding can't show is drawn
+    // with the fonts the editor shows it in, with just the characters used embedded.
     QString text;
     Font font = Font::Helvetica; // ZapfDingbats: check marks (✓ ✔) and crosses (✗ ✘)
     qreal fontSize = 11.0;

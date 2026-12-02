@@ -58,6 +58,10 @@ private Q_SLOTS:
         QTest::newRow("11pt digits") << 11.0 << u"2026-12-01"_s << false;
         QTest::newRow("10.5pt two lines") << 10.5 << u"123 Main Street\nSpringfield, UT 84000"_s << false;
         QTest::newRow("18pt") << 18.0 << u"HELLO world"_s << false;
+        QTest::newRow("Polish") << 11.0 << u"Zażółć gęślą jaźń"_s << false;
+        QTest::newRow("Russian two lines") << 11.0 << u"Иван Петров\nул. Ленина, 5"_s << false;
+        QTest::newRow("Greek 14pt") << 14.0 << u"Καλημέρα κόσμε"_s << false;
+        QTest::newRow("Japanese") << 12.0 << u"日本語のテキスト"_s << false;
         QTest::newRow("check mark") << 11.0 << u"✔"_s << true;
         QTest::newRow("X mark 16pt") << 16.0 << u"✘"_s << true;
     }

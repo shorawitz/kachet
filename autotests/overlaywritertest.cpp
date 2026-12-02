@@ -1,10 +1,12 @@
 // SPDX-FileCopyrightText: 2026 David Christensen
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+#include "overlayreader.h"
 #include "overlaywriter.h"
 #include "pdfinspector.h"
 
 #include <QBuffer>
+#include <QFontDatabase>
 #include <QPainter>
 #include <QPdfWriter>
 #include <QTest>
@@ -62,6 +64,17 @@ QImage fakeSignature()
     for (int i = 0; i < 6; ++i)
         p.drawEllipse(QRectF(40 + i * 130, 60 + (i % 2) * 40, 160, 140));
     return img;
+}
+
+int countEmbeddedFonts(const QByteArray &bytes)
+{
+    QPDF pdf;
+    pdf.processMemoryFile("out", bytes.constData(), size_t(bytes.size()));
+    int n = 0;
+    for (auto &obj : pdf.getAllObjects())
+        if (obj.isDictionary() && obj.getKey("/Type").isNameAndEquals("/FontDescriptor"))
+            ++n;
+    return n;
 }
 
 int countImages(const QByteArray &bytes)
@@ -129,6 +142,70 @@ private Q_SLOTS:
         QVERIFY2(pageText.contains(u"Jane Q. Example"_s), qPrintable(pageText));
         QVERIFY2(pageText.contains(u"123 Main St."_s), qPrintable(pageText));
         QCOMPARE(countImages(r.pdf), 0);
+    }
+
+    void textBeyondLatin1StaysText_data()
+    {
+        QTest::addColumn<QString>("text");
+        QTest::addColumn<bool>("needsCjkFont");
+        QTest::newRow("Polish") << u"Zażółć gęślą jaźń"_s << false;
+        QTest::newRow("Greek") << u"Καλημέρα κόσμε"_s << false;
+        QTest::newRow("Russian, two lines") << u"Иван Петров\nул. Ленина, 5"_s << false;
+        QTest::newRow("Japanese") << u"日本語のテキスト"_s << true;
+    }
+
+    void textBeyondLatin1StaysText()
+    {
+        QFETCH(QString, text);
+        QFETCH(bool, needsCjkFont);
+        if (needsCjkFont && QFontDatabase::families(QFontDatabase::Japanese).isEmpty())
+            QSKIP("no Japanese font installed");
+        const QByteArray form = makeForm();
+        Overlay box;
+        box.text = text;
+        box.fontSize = 12;
+        box.rect = QRectF(120, 200, 220, 34);
+        const OverlayWriter::Result r = OverlayWriter::write(form, {box});
+        QVERIFY2(r.ok, qPrintable(r.error));
+        QVERIFY2(r.unsupportedCharacters.isEmpty(), qPrintable(r.unsupportedCharacters)); // nothing became '?'
+        QVERIFY(r.incremental);
+
+        // Real text: a reader finds exactly what was typed (日, not the look-alike radical ⽇
+        // the font also has; spaces, not tabs).
+        std::unique_ptr<Poppler::Document> doc = Poppler::Document::loadFromData(r.pdf);
+        const QString pageText = doc->page(0)->text(QRectF());
+        QVERIFY2(!pageText.contains(u'\t'), qPrintable(pageText));
+        for (const QString &line : text.split(u'\n'))
+            QVERIFY2(pageText.contains(line), qPrintable(pageText));
+        QCOMPARE(countImages(r.pdf), 0);
+        QVERIFY(countEmbeddedFonts(r.pdf) >= 1); // just the characters used, embedded
+        const qsizetype added = r.pdf.size() - form.size();
+        qInfo() << "added" << added << "bytes";
+        QVERIFY2(added < 40 * 1024, qPrintable(u"added %1 bytes"_s.arg(added)));
+
+        // Reopened: the text comes back to edit, the form as it was.
+        const OverlayReader::Result again = OverlayReader::read(r.pdf);
+        QVERIFY2(again.found, qPrintable(again.problem));
+        QCOMPARE(again.overlays.size(), 1);
+        QCOMPARE(again.overlays.at(0).text, text);
+        QCOMPARE(again.cleanPdf, form);
+    }
+
+    void drawnTextSharesItsFonts()
+    {
+        Overlay first;
+        first.text = u"Иван Петров"_s;
+        first.rect = QRectF(120, 200, 160, 16);
+        Overlay second = first;
+        second.text = u"Мария Иванова"_s;
+        second.rect = QRectF(120, 300, 160, 16);
+        const QByteArray form = makeForm();
+        const int one = countEmbeddedFonts(OverlayWriter::write(form, {first}).pdf);
+        const OverlayWriter::Result both = OverlayWriter::write(form, {first, second});
+        QVERIFY(both.ok);
+        QCOMPARE(countEmbeddedFonts(both.pdf), one);
+        const QString pageText = Poppler::Document::loadFromData(both.pdf)->page(0)->text(QRectF());
+        QVERIFY(pageText.contains(u"Иван Петров"_s) && pageText.contains(u"Мария Иванова"_s));
     }
 
     void drawnWhereShown_data()

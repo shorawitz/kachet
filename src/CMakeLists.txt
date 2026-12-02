@@ -10,6 +10,7 @@ add_library(kachetcore STATIC
     core/incrementalsave.cpp core/incrementalsave.h
     core/pagegeometry.cpp core/pagegeometry.h
     core/overlayreader.cpp core/overlayreader.h
+    core/overlaytext.cpp core/overlaytext.h
     core/overlaywriter.cpp core/overlaywriter.h
     core/qpdfbytes.h
     core/pdfinspector.cpp core/pdfinspector.h
