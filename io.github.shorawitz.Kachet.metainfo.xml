@@ -18,10 +18,11 @@
       There is no printing, scanning or flattening to images.
     </p>
     <ul>
-      <li>Type anywhere on the page, tick boxes, add today's date and place your signature</li>
+      <li>Type anywhere on the page, in any alphabet, tick boxes, add today's date and place your signature</li>
       <li>Draw your signature with the mouse or a pen tablet, or import a scan or photo of it</li>
       <li>Fill in forms that have their own fields, with their formats, checks and totals</li>
       <li>Sign digitally with a certificate, so anyone can check the document wasn't changed</li>
+      <li>Fill in and sign a PDF someone already signed, without breaking their signature</li>
       <li>Open a copy Kachet saved and keep editing what you added</li>
       <li>Undo and redo, print, page thumbnails, and drag and drop</li>
     </ul>
@@ -50,15 +51,15 @@
   <screenshots>
     <screenshot type="default">
       <caption>A printed form filled in with typed answers, a check mark, a signature and the date</caption>
-      <image>https://raw.githubusercontent.com/shorawitz/kachet/v0.1.0/docs/screenshots/printed-form.png</image>
+      <image>https://raw.githubusercontent.com/shorawitz/kachet/v0.2.0/docs/screenshots/printed-form.png</image>
     </screenshot>
     <screenshot>
       <caption>A form with its own fields, adding up the total and checking a date</caption>
-      <image>https://raw.githubusercontent.com/shorawitz/kachet/v0.1.0/docs/screenshots/fill-in-form.png</image>
+      <image>https://raw.githubusercontent.com/shorawitz/kachet/v0.2.0/docs/screenshots/fill-in-form.png</image>
     </screenshot>
     <screenshot>
       <caption>A digitally signed copy, checked when it opens</caption>
-      <image>https://raw.githubusercontent.com/shorawitz/kachet/v0.1.0/docs/screenshots/digital-signature.png</image>
+      <image>https://raw.githubusercontent.com/shorawitz/kachet/v0.2.0/docs/screenshots/digital-signature.png</image>
     </screenshot>
   </screenshots>
   <branding>
@@ -74,6 +75,16 @@
   </supports>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.2.0" date="2026-12-02">
+      <description>
+        <p>Signed PDFs stay signed, and text in any alphabet.</p>
+        <ul>
+          <li>Saving adds your changes after the original file instead of rewriting it, so signatures stay valid and a second person can sign</li>
+          <li>Text in any alphabet, including Polish, Greek, Cyrillic, Chinese, Hebrew, Arabic and Hindi, saved as real, searchable text with just the characters used embedded</li>
+          <li>A Flatpak build</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.1.0" date="2026-12-02">
       <description>
         <p>The first release.</p>

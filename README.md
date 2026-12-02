@@ -12,7 +12,7 @@ Named after the *cachet*, the wax seal pressed onto a document to sign it.
 |---|---|
 | ![A form with its own fields, adding up the total and checking a date](docs/screenshots/fill-in-form.png) | ![A digitally signed copy, checked when it opens](docs/screenshots/digital-signature.png) |
 
-**Status:** 0.1.0, the first release. Kachet fills in and signs everyday forms; see the
+**Status:** 0.2.0. Kachet fills in and signs everyday forms; see the
 roadmap for what's next. The screenshots are made from made-up documents with
 `build/bin/kachet-screenshots docs/screenshots`.
 
@@ -147,7 +147,7 @@ offers to make you a personal certificate. The signed copy opens, checked.
 
 ## Roadmap
 
-### 0.1.0 (this release)
+### 0.1.0
 - [x] Open any PDF; pages drawn by Poppler; zoom, fit to width, page thumbnails
 - [x] Text anywhere, several lines, any size and colour; saved as real text
 - [x] ✔ and ✘ marks, and today's date in the format you pick
@@ -162,12 +162,16 @@ offers to make you a personal certificate. The signed copy opens, checked.
       signature field; signed PDFs are checked when opened
 - [x] Print and print preview, drag and drop, settings
 
-### Next
-- [x] Incremental save: the original's bytes are kept and changes go after them, so
-      digital signatures stay valid and a second person can sign
-- [x] Text in any alphabet, as real text with just the characters used embedded
+### 0.2.0 (this release)
+- [x] Saving keeps the original's bytes and adds changes after them, so digital
+      signatures stay valid and a second person can sign
+- [x] Text in any alphabet (including right-to-left and Indic scripts), as real text
+      with just the characters used embedded
+- [x] A Flatpak build from the source tree
 
 ### Later
+- Translations
+- Additions to a signed PDF as annotations, if PDF readers' checks call for it
 - [Blankett](https://github.com/shorawitz/blankett), a sibling app for making forms:
   adding fields, formats and totals to a PDF
 
