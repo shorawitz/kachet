@@ -9,6 +9,7 @@
 #include "overlayitems.h"
 
 #include <QHash>
+#include <QSet>
 #include <QPointer>
 #include <QList>
 #include <QTimer>
@@ -60,6 +61,11 @@ public:
     void activateField(FormFieldItem *field);
     // The open field editor, if any (for tests).
     QWidget *fieldEditor() const;
+    // Before saving or signing: keeps what's typed in an open field, if it fits the
+    // field's format (false, and the field stays open, if not).
+    bool finishFieldEditing();
+    // Fields marked required that are still empty.
+    QList<FormFieldItem *> emptyRequiredFields() const;
     // The PDF with the fields' current values written in; `original` if none changed.
     QByteArray pdfWithFieldValues(const QByteArray &original) const;
     // Tab and Shift+Tab: the next or previous field in reading order (page by page, top
@@ -128,6 +134,9 @@ Q_SIGNALS:
     void signatureBoxChosen(int page, const QRectF &box);
     // ...or one of the form's empty signature fields (clicked, with or without the tool).
     void signatureFieldChosen(FormFieldItem *field);
+    // What's typed in a field doesn't fit its format: `problem` says what's wanted.
+    // Empty when the field is closed or fits again.
+    void fieldProblem(const QString &problem);
     // A PDF was dropped on the view; the window opens it.
     void pdfDropped(const QString &path);
     // A document was loaded or closed: the page list is new.
@@ -161,7 +170,9 @@ private:
     void changeFields(const QList<FormFieldItem *> &fields, const QVariantList &after, const QString &text);
     void fieldChanged(int page);
     void openFieldEditor(FormFieldItem *field);
-    void closeFieldEditor(bool keep);
+    // Closes the open field editor, keeping what was typed if `keep`. Returns false (and
+    // leaves it open) when what was typed doesn't fit the field's format.
+    bool closeFieldEditor(bool keep);
     bool editingField() const;
     void setFocusedField(FormFieldItem *field);
     int pageAt(QPointF scenePos, QPointF *pagePos) const;
@@ -179,6 +190,7 @@ private:
     int m_currentPage = -1;
     std::vector<std::unique_ptr<Poppler::FormField>> m_fieldStore; // owns what the items point at
     QList<FormFieldItem *> m_fieldItems;
+    QSet<QString> m_requiredFields; // full names, from the PDF (Poppler doesn't say)
     bool m_fieldsChanged = false;
     QGraphicsProxyWidget *m_fieldEditor = nullptr;
     FormFieldItem *m_editedField = nullptr;

@@ -3,6 +3,8 @@
 
 #pragma once
 
+#include "fieldformat.h"
+
 #include <QGraphicsObject>
 #include <QVariant>
 
@@ -42,6 +44,15 @@ public:
     bool hasFocusRing() const { return m_ring; }
     bool isTextKind() const { return m_kind == Kind::Text || m_kind == Kind::MultilineText || m_kind == Kind::Password; }
 
+    // What the form's maker allows in a text field (a number, a date...), and how the
+    // value is shown on the page.
+    const FieldFormat::Rule &rule() const { return m_rule; }
+    void setRule(const FieldFormat::Rule &rule) { m_rule = rule; }
+    // Marked required by the form's maker: outlined in red while empty.
+    bool isRequired() const { return m_required; }
+    void setRequired(bool required);
+    bool isEmpty() const;
+
     QRectF boundingRect() const override;
     void paint(QPainter *painter, const QStyleOptionGraphicsItem *option, QWidget *widget) override;
 
@@ -60,4 +71,6 @@ private:
     QSizeF m_size;
     bool m_hover = false;
     bool m_ring = false;
+    FieldFormat::Rule m_rule;
+    bool m_required = false;
 };

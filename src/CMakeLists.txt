@@ -5,6 +5,7 @@
 add_library(kachetcore STATIC
     core/overlay.h
     core/datestamp.cpp core/datestamp.h
+    core/fieldformat.cpp core/fieldformat.h
     core/pagegeometry.cpp core/pagegeometry.h
     core/overlayreader.cpp core/overlayreader.h
     core/overlaywriter.cpp core/overlaywriter.h
@@ -13,7 +14,7 @@ add_library(kachetcore STATIC
     core/signaturelibrary.cpp core/signaturelibrary.h
 )
 target_include_directories(kachetcore PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/core)
-target_link_libraries(kachetcore PUBLIC Qt6::Gui PkgConfig::QPDF)
+target_link_libraries(kachetcore PUBLIC Qt6::Gui PkgConfig::QPDF PRIVATE KF6::I18n)
 # qpdf reports bad input by throwing; only the core catches, so only it needs exceptions.
 kde_target_enable_exceptions(kachetcore PRIVATE)
 

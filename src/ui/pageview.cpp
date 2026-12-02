@@ -5,6 +5,8 @@
 #include "formfields.h"
 #include "overlayitems.h"
 #include "undocommands.h"
+#include "fieldformat.h"
+#include "pdfinspector.h"
 
 // Qt tells the kinds of item apart by these numbers (qgraphicsitem_cast): each must differ.
 static_assert([] {
@@ -91,6 +93,8 @@ bool PageView::load(const QByteArray &pdf, QString *error)
 
     clear();
     m_document = std::move(doc);
+    const QStringList required = inspectPdf(pdf).requiredFields;
+    m_requiredFields = QSet<QString>(required.cbegin(), required.cend());
     for (int i = 0; i < m_document->numPages(); ++i) {
         std::unique_ptr<Poppler::Page> page = m_document->page(i);
         const QSizeF size = page ? page->pageSizeF() : QSizeF(612, 792);
@@ -781,6 +785,15 @@ void PageView::createFields()
             const QRectF rect(r.x() * size.width(), r.y() * size.height(), r.width() * size.width(), r.height() * size.height());
             auto *item = new FormFieldItem(field.get(), kind, i, rect, m_pages.at(i));
             item->setZValue(-0.5); // over the page picture, under anything added
+            item->setRequired(m_requiredFields.contains(field->fullyQualifiedName()));
+            if (item->isTextKind() && kind != FormFieldItem::Kind::Password) {
+                const auto script = [&field](Poppler::FormField::AdditionalActionType type) {
+                    const std::unique_ptr<Poppler::Link> link = field->additionalAction(type);
+                    return link && link->linkType() == Poppler::Link::JavaScript ? static_cast<Poppler::LinkJavaScript *>(link.get())->script() : QString();
+                };
+                item->setRule(FieldFormat::parse(script(Poppler::FormField::FieldModified), script(Poppler::FormField::FormatField),
+                                                 script(Poppler::FormField::ValidateField)));
+            }
             connect(item, &FormFieldItem::activated, this, &PageView::activateField);
             m_fieldItems.append(item);
             m_fieldStore.push_back(std::move(field));
@@ -823,7 +836,8 @@ void PageView::moveFieldFocus(bool forward)
     if (order.isEmpty())
         return;
     FormFieldItem *current = m_editedField ? m_editedField : m_focusedField;
-    closeFieldEditor(true); // keep what was typed in the field being left
+    if (!closeFieldEditor(true)) // keep what was typed in the field being left...
+        return;                  // ...unless it doesn't fit: then stay there
     qsizetype index = current ? order.indexOf(current) : -1;
     if (index < 0)
         index = forward ? -1 : 0;
@@ -957,7 +971,8 @@ void PageView::activateField(FormFieldItem *field)
 
 void PageView::openFieldEditor(FormFieldItem *field)
 {
-    closeFieldEditor(true);
+    if (!closeFieldEditor(true))
+        return; // what's typed in the open one doesn't fit: that one stays open
     const QSizeF size = field->boundingRect().size();
     const QString text = field->value().toString();
     QWidget *editor;
@@ -999,24 +1014,55 @@ void PageView::openFieldEditor(FormFieldItem *field)
     editor->setFocus(Qt::MouseFocusReason);
 }
 
-void PageView::closeFieldEditor(bool keep)
+bool PageView::closeFieldEditor(bool keep)
 {
     if (!m_fieldEditor)
-        return;
-    QGraphicsProxyWidget *proxy = std::exchange(m_fieldEditor, nullptr);
-    FormFieldItem *field = std::exchange(m_editedField, nullptr);
-    QWidget *editor = proxy->widget();
-    editor->removeEventFilter(this);
+        return true;
+    QWidget *editor = m_fieldEditor->widget();
     QString text;
     if (auto *line = qobject_cast<QLineEdit *>(editor))
         text = line->text();
     else if (auto *plain = qobject_cast<QPlainTextEdit *>(editor))
         text = plain->toPlainText();
+    FieldFormat::Checked checked;
+    checked.value = text;
+    if (keep && m_editedField) {
+        checked = FieldFormat::check(m_editedField->rule(), text);
+        if (!checked.ok) {
+            // Not what the form asks for: say so and stay in the field (Esc gives up).
+            editor->setStyleSheet(u"QLineEdit, QPlainTextEdit { background: #fdecee; border: 1px solid #da4453; }"_s);
+            if (auto *line = qobject_cast<QLineEdit *>(editor))
+                line->selectAll();
+            m_fieldEditor->setFocus(Qt::OtherFocusReason);
+            editor->setFocus(Qt::OtherFocusReason);
+            Q_EMIT fieldProblem(checked.problem);
+            return false;
+        }
+    }
+    QGraphicsProxyWidget *proxy = std::exchange(m_fieldEditor, nullptr);
+    FormFieldItem *field = std::exchange(m_editedField, nullptr);
+    editor->removeEventFilter(this);
     proxy->hide();
     proxy->deleteLater();
-    if (keep && field && text != field->value().toString())
-        changeFields({field}, {text}, i18nc("@action undo text; %1 is the field's name", "Fill In “%1”", field->name()));
+    Q_EMIT fieldProblem(QString());
+    if (keep && field && checked.value != field->value().toString())
+        changeFields({field}, {checked.value}, i18nc("@action undo text; %1 is the field's name", "Fill In “%1”", field->name()));
     setFocus();
+    return true;
+}
+
+bool PageView::finishFieldEditing()
+{
+    return closeFieldEditor(true);
+}
+
+QList<FormFieldItem *> PageView::emptyRequiredFields() const
+{
+    QList<FormFieldItem *> empty;
+    for (FormFieldItem *f : m_fieldItems)
+        if (f->isRequired() && f->isEmpty())
+            empty << f;
+    return empty;
 }
 
 bool PageView::eventFilter(QObject *watched, QEvent *event)

@@ -107,6 +107,13 @@ MainWindow::MainWindow(QWidget *parent)
     m_notice->setCloseButtonVisible(true);
     m_notice->hide();
     layout->addWidget(m_notice);
+    // What a form field wants, while what's typed in it doesn't fit.
+    m_fieldNotice = new KMessageWidget(central);
+    m_fieldNotice->setMessageType(KMessageWidget::Error);
+    m_fieldNotice->setWordWrap(true);
+    m_fieldNotice->setCloseButtonVisible(false);
+    m_fieldNotice->hide();
+    layout->addWidget(m_fieldNotice);
     m_view = new PageView(central);
     layout->addWidget(m_view);
     setCentralWidget(central);
@@ -128,6 +135,14 @@ MainWindow::MainWindow(QWidget *parent)
     connect(m_view, &PageView::modified, this, [this] {
         setModified(true);
         updateActions();
+    });
+    connect(m_view, &PageView::fieldProblem, this, [this](const QString &problem) {
+        if (problem.isEmpty()) {
+            m_fieldNotice->hide();
+            return;
+        }
+        m_fieldNotice->setText(problem + u' ' + i18n("Esc puts back what was there."));
+        m_fieldNotice->show();
     });
     connect(m_view, &PageView::signatureBoxPlaced, this, [this] {
         statusBar()->showMessage(i18n("Move or resize the box, then double-click it (or press Enter) to sign. Delete removes it."), 15000);
@@ -460,15 +475,39 @@ bool MainWindow::saveAs()
     const QString path = QFileDialog::getSaveFileName(this, i18n("Save Filled-In Copy"), suggested, i18n("PDF documents (*.pdf)"));
     if (path.isEmpty())
         return false;
-    if (!writeTo(path))
+    return saveTo(path);
+}
+
+bool MainWindow::saveTo(const QString &path)
+{
+    if (m_original.isEmpty() || !writeTo(path))
         return false;
     m_savePath = path;
     updateTitle();
     return true;
 }
 
+bool MainWindow::fieldsReady(const QString &doing)
+{
+    if (!m_view->finishFieldEditing())
+        return false; // the field says what it needs
+    const QList<FormFieldItem *> empty = m_view->emptyRequiredFields();
+    if (empty.isEmpty())
+        return true;
+    QStringList names;
+    for (FormFieldItem *f : empty)
+        names << f->name();
+    return KMessageBox::warningContinueCancelList(this,
+                                                  i18np("A field the form marks as required is still empty (outlined in red).",
+                                                        "%1 fields the form marks as required are still empty (outlined in red).", empty.size()),
+                                                  names, i18n("Required Fields"), KGuiItem(doing))
+        == KMessageBox::Continue;
+}
+
 bool MainWindow::writeTo(const QString &path)
 {
+    if (!fieldsReady(i18nc("@action:button", "Save Anyway")))
+        return false;
     if (m_signed
         && KMessageBox::warningContinueCancel(this,
                                               i18n("This PDF is digitally signed. A copy with your changes will show its signatures as broken, because "
@@ -513,7 +552,7 @@ bool MainWindow::writeTo(const QString &path)
 
 QByteArray MainWindow::filledPdf()
 {
-    if (m_original.isEmpty())
+    if (m_original.isEmpty() || !m_view->finishFieldEditing()) // a field that doesn't fit says so
         return {};
     // As Save writes it: the form's own fields filled in, then everything added on top.
     const QByteArray withFields = m_view->pdfWithFieldValues(m_original);
@@ -716,6 +755,8 @@ void MainWindow::signDigitally()
 
 void MainWindow::signAt(int page, const QRectF &box, const QString &field)
 {
+    if (!fieldsReady(i18nc("@action:button", "Sign Anyway")))
+        return;
     const QList<DigitalSigning::Certificate> certificates = certificatesOrCreate();
     if (certificates.isEmpty())
         return;

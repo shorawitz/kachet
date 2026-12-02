@@ -53,14 +53,45 @@ QVariant FormFieldItem::value() const
     return {};
 }
 
-void FormFieldItem::setValue(const QVariant &value)
+void FormFieldItem::setRequired(bool required)
+{
+    m_required = required;
+    update();
+}
+
+bool FormFieldItem::isEmpty() const
 {
     switch (m_kind) {
     case Kind::Text:
     case Kind::MultilineText:
     case Kind::Password:
-        static_cast<Poppler::FormFieldText *>(m_field)->setText(value.toString());
+        return value().toString().trimmed().isEmpty();
+    case Kind::Choice: {
+        const QVariantList v = value().toList();
+        return v.value(0).toList().isEmpty() && v.value(1).toString().trimmed().isEmpty();
+    }
+    case Kind::CheckBox:
+    case Kind::Radio:
+    case Kind::Signature:
+        return false; // "required" isn't checked for these
+    }
+    return false;
+}
+
+void FormFieldItem::setValue(const QVariant &value)
+{
+    switch (m_kind) {
+    case Kind::Text:
+    case Kind::MultilineText:
+    case Kind::Password: {
+        auto *text = static_cast<Poppler::FormFieldText *>(m_field);
+        text->setText(value.toString());
+        // The value as the form's format shows it ("1234.5" as "$1,234.50").
+        const QString shown = FieldFormat::shown(m_rule, value.toString());
+        if (shown != value.toString())
+            text->setAppearanceText(shown);
         break;
+    }
     case Kind::CheckBox:
     case Kind::Radio:
         static_cast<Poppler::FormFieldButton *>(m_field)->setState(value.toBool());
@@ -104,6 +135,14 @@ void FormFieldItem::paint(QPainter *painter, const QStyleOptionGraphicsItem *, Q
     const QColor tint = m_kind == Kind::Signature ? QColor(0xf6, 0x74, 0x00) : QColor(0x3d, 0xae, 0xe9);
     painter->setBrush(QColor(tint.red(), tint.green(), tint.blue(), m_hover || m_ring ? 70 : 38));
     painter->drawRect(boundingRect());
+    if (m_required && isEmpty()) {
+        // Required and still empty: a red outline, until it's filled in.
+        QPen pen(QColor(0xda, 0x44, 0x53), 1.5);
+        pen.setCosmetic(true);
+        painter->setPen(pen);
+        painter->setBrush(Qt::NoBrush);
+        painter->drawRect(boundingRect());
+    }
     if (m_ring) {
         QPen pen(QColor(0x3d, 0xae, 0xe9), 2);
         pen.setCosmetic(true);
