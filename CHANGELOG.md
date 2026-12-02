@@ -5,6 +5,10 @@
 
 ## Unreleased
 
+- Saving keeps the original file's bytes exactly and adds your changes after them (a PDF
+  incremental update). Filling in, adding to or signing a PDF that's already signed no
+  longer breaks its signatures, so a second person can sign after the first. Encrypted
+  or damaged files are still saved whole.
 - A Flatpak build (`io.github.shorawitz.Kachet.yml`) on the KDE runtime. It brings URW's
   Helvetica and ZapfDingbats clones along, so text and marks are shown where the saved
   copy puts them.

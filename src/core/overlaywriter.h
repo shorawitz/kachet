@@ -12,7 +12,8 @@
 // Writes overlays into a PDF as ordinary page content: text as text in a built-in font,
 // images as one compressed image object each, reused wherever the same image is placed.
 // The original pages are kept as they are (nothing is turned into a picture), so the file
-// grows only by what was added.
+// grows only by what was added. What's added goes after the original file's own bytes, as
+// an incremental update, so digital signatures in it stay valid for what they signed.
 class OverlayWriter
 {
 public:
@@ -20,6 +21,9 @@ public:
         bool ok = false;
         QString error;
         QByteArray pdf;
+        // Saved as an update after the original's bytes. False when the original couldn't
+        // be added to (encrypted or damaged) and was rewritten, which breaks signatures.
+        bool incremental = false;
         // Characters Helvetica's built-in encoding can't show; they were written as '?'.
         QString unsupportedCharacters;
     };

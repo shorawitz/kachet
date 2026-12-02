@@ -234,8 +234,13 @@ private Q_SLOTS:
         QTest::mouseClick(view->viewport(), Qt::LeftButton, {}, view->mapFromScene(field(u"name"_s)->parentItem()->mapToScene(QPointF(300, 400))));
 
         // Save the way the window does: field values first, then what was added.
-        const OverlayWriter::Result saved = OverlayWriter::write(view->pdfWithFieldValues(original), view->overlays());
+        const QByteArray withFields = view->pdfWithFieldValues(original);
+        const OverlayWriter::Result saved = OverlayWriter::write(withFields, view->overlays());
         QVERIFY2(saved.ok, qPrintable(saved.error));
+        // Both go after the original's bytes: Poppler's update with the values, then Kachet's.
+        QVERIFY(withFields.startsWith(original));
+        QVERIFY(saved.incremental);
+        QVERIFY(saved.pdf.startsWith(withFields));
         QCOMPARE(valuesIn(saved.pdf).value(u"name"_s), u"Jane Example"_s);
         QCOMPARE(valuesIn(saved.pdf).value(u"agree"_s), u"on"_s);
 
@@ -243,6 +248,7 @@ private Q_SLOTS:
         const OverlayReader::Result reopened = OverlayReader::read(saved.pdf);
         QVERIFY2(reopened.found, qPrintable(reopened.problem));
         QCOMPARE(reopened.overlays.size(), 1);
+        QCOMPARE(reopened.cleanPdf, withFields);
         QCOMPARE(valuesIn(reopened.cleanPdf).value(u"name"_s), u"Jane Example"_s);
         QString error;
         QVERIFY(view->load(reopened.cleanPdf, &error));

@@ -7,6 +7,7 @@ add_library(kachetcore STATIC
     core/datestamp.cpp core/datestamp.h
     core/fieldcalc.cpp core/fieldcalc.h
     core/fieldformat.cpp core/fieldformat.h
+    core/incrementalsave.cpp core/incrementalsave.h
     core/pagegeometry.cpp core/pagegeometry.h
     core/overlayreader.cpp core/overlayreader.h
     core/overlaywriter.cpp core/overlaywriter.h

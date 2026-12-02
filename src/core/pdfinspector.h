@@ -19,7 +19,8 @@ struct PdfInfo {
     // (read-only): those can't be changed, only written on top of.
     int fillInFields = 0;
     int lockedFields = 0;
-    // The PDF is digitally signed. Saving rewrites the file, which breaks those signatures.
+    // The PDF is digitally signed. What Kachet saves goes after the signed bytes, so the
+    // signatures stay valid for what they signed; what it added can't be lifted off again.
     bool hasDigitalSignatures = false;
     // Signature fields waiting for a digital signature.
     int emptySignatureFields = 0;
