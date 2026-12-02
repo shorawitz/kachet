@@ -3,3 +3,5 @@
 *.user
 compile_commands.json
 .cache/
+/flatpak-build/
+/.flatpak-builder/

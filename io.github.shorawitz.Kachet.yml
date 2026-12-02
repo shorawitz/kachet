@@ -1,0 +1,134 @@
+# SPDX-FileCopyrightText: 2026 David Christensen
+# SPDX-License-Identifier: CC0-1.0
+#
+# Builds Kachet as a Flatpak from this source tree:
+#   flatpak run org.flatpak.Builder --user --install --force-clean flatpak-build io.github.shorawitz.Kachet.yml
+#   flatpak run io.github.shorawitz.Kachet
+id: io.github.shorawitz.Kachet
+runtime: org.kde.Platform
+runtime-version: '6.11'
+sdk: org.kde.Sdk
+command: kachet
+finish-args:
+  - --share=ipc
+  - --socket=wayland
+  - --socket=fallback-x11
+  - --device=dri
+  - --socket=cups
+  # Forms are opened from anywhere in home, and the filled-in copy is saved next to
+  # the blank form. Home also holds the certificate stores Kachet signs with:
+  # NSS in ~/.pki/nssdb and GnuPG in ~/.gnupg.
+  - --filesystem=home
+  # GnuPG's agent and keyboxd run on the host: signing with a GnuPG certificate asks
+  # for its passphrase through the host's own dialog.
+  - --filesystem=xdg-run/gnupg
+cleanup:
+  - /include
+  - /lib/pkgconfig
+  - /lib/cmake
+  - /lib/*.a
+  - /share/man
+  - /share/doc
+  - /share/pkgconfig
+modules:
+  # URW's clones of the PDF built-in Helvetica and ZapfDingbats, which Kachet writes
+  # its text in, so what you type is shown with the same font the saved copy is drawn
+  # with (see flatpak/fonts.conf).
+  - name: urw-base35-fonts
+    # The folder is named after the release: Flatpak sets every file's time to zero, so
+    # fontconfig only notices fonts that changed if they come in a new folder.
+    buildsystem: simple
+    build-commands:
+      - install -Dm644 -t /app/share/fonts/urw-base35-20200910 fonts/NimbusSans-Regular.otf
+      # The Type 1 version: Qt can't find the check marks in the OpenType one, and
+      # Poppler only takes Type 1 fonts named .pfa or .pfb.
+      - install -Dm644 fonts/D050000L.t1 /app/share/fonts/urw-base35-20200910/D050000L.pfa
+      - install -Dm644 -t /app/share/licenses/urw-base35-fonts COPYING LICENSE
+      - install -Dm644 fonts.conf /app/etc/fonts/local.conf
+    sources:
+      - type: archive
+        url: https://github.com/ArtifexSoftware/urw-base35-fonts/archive/refs/tags/20200910.tar.gz
+        sha256: e0d9b7f11885fdfdc4987f06b2aa0565ad2a4af52b22e5ebf79e1a98abd0ae2f
+      - type: file
+        path: flatpak/fonts.conf
+
+  # Fonts for Chinese, Japanese and Korean text in PDFs.
+  - name: poppler-data
+    buildsystem: cmake-ninja
+    builddir: true
+    sources:
+      - type: archive
+        url: https://poppler.freedesktop.org/poppler-data-0.4.12.tar.gz
+        sha256: c835b640a40ce357e1b83666aabd95edffa24ddddd49b8daff63adb851cdab74
+        x-checker-data:
+          type: anitya
+          project-id: 3687
+          stable-only: true
+          url-template: https://poppler.freedesktop.org/poppler-data-$version.tar.gz
+
+  # Draws the pages, reads form fields and makes digital signatures, with both NSS
+  # and GnuPG (GPGME) from the runtime.
+  - name: poppler
+    buildsystem: cmake-ninja
+    builddir: true
+    config-opts:
+      - -DCMAKE_BUILD_TYPE=RelWithDebInfo
+      - -DENABLE_QT6=ON
+      - -DENABLE_QT5=OFF
+      - -DENABLE_GLIB=OFF
+      - -DENABLE_CPP=OFF
+      - -DENABLE_UTILS=OFF
+      - -DENABLE_BOOST=OFF
+      - -DENABLE_NSS3=ON
+      - -DENABLE_GPGME=ON
+      - -DBUILD_GTK_TESTS=OFF
+      - -DBUILD_QT5_TESTS=OFF
+      - -DBUILD_QT6_TESTS=OFF
+      - -DBUILD_CPP_TESTS=OFF
+      - -DBUILD_MANUAL_TESTS=OFF
+    sources:
+      - type: archive
+        url: https://poppler.freedesktop.org/poppler-26.11.0.tar.xz
+        sha256: 41c32680160addf5a8dd7a830e4869c01e9f6bee1abb91e44fabd1ba9d7828fb
+        x-checker-data:
+          type: anitya
+          project-id: 3686
+          stable-only: true
+          url-template: https://poppler.freedesktop.org/poppler-$version.tar.xz
+
+  # Writes what Kachet adds into the PDF.
+  - name: qpdf
+    buildsystem: cmake-ninja
+    builddir: true
+    config-opts:
+      - -DCMAKE_BUILD_TYPE=RelWithDebInfo
+      - -DBUILD_STATIC_LIBS=OFF
+      - -DBUILD_DOC=OFF
+      - -DINSTALL_EXAMPLES=OFF
+      - -DINSTALL_MANUAL=OFF
+    cleanup:
+      - /bin
+    sources:
+      - type: archive
+        url: https://github.com/qpdf/qpdf/releases/download/v12.4.2/qpdf-12.4.2.tar.gz
+        sha256: 8a58af5b6141319287c1883bec8bd1bd545b7567b7fc5e6ce5d25a1c85f36397
+        x-checker-data:
+          type: json
+          url: https://api.github.com/repos/qpdf/qpdf/releases/latest
+          version-query: .tag_name | sub("^v"; "")
+          url-query: .assets[] | select(.name == "qpdf-" + $version + ".tar.gz") | .browser_download_url
+
+  - name: kachet
+    buildsystem: cmake-ninja
+    builddir: true
+    config-opts:
+      - -DCMAKE_BUILD_TYPE=RelWithDebInfo
+      - -DBUILD_TESTING=OFF
+    sources:
+      - type: dir
+        path: .
+        skip:
+          - build
+          - flatpak-build
+          - .flatpak-builder
+          - repo

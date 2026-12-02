@@ -13,6 +13,7 @@
 #include <QByteArray>
 #include <QDir>
 #include <QFile>
+#include <QProcess>
 #include <QString>
 
 #include <poppler-form.h>
@@ -32,4 +33,12 @@ inline void useQuietGnupgHome(const QString &home)
     qunsetenv("DISPLAY");
     qunsetenv("WAYLAND_DISPLAY");
     qunsetenv("GPG_TTY");
+}
+
+// Stops the throwaway home's agent and removes its socket folder under
+// $XDG_RUNTIME_DIR/gnupg, so test runs don't leave either behind.
+inline void stopQuietGnupgHome(const QString &home)
+{
+    QProcess::execute(QStringLiteral("gpgconf"), {QStringLiteral("--homedir"), home, QStringLiteral("--kill"), QStringLiteral("all")});
+    QProcess::execute(QStringLiteral("gpgconf"), {QStringLiteral("--homedir"), home, QStringLiteral("--remove-socketdir")});
 }

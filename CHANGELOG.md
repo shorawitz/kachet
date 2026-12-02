@@ -3,6 +3,14 @@
 
 # Changelog
 
+## Unreleased
+
+- A Flatpak build (`io.github.shorawitz.Kachet.yml`) on the KDE runtime. It brings URW's
+  Helvetica and ZapfDingbats clones along, so text and marks are shown where the saved
+  copy puts them.
+- The text you type is shown in TeX Gyre Heros where Nimbus Sans isn't installed. It's
+  the font PDF readers then draw the saved Helvetica with.
+
 ## 0.1.0 (2026-12-02)
 
 The first release: fill in and sign PDF forms on KDE Plasma without making them bigger.
