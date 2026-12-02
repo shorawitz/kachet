@@ -3,6 +3,8 @@
 
 #pragma once
 
+#include "fieldcalc.h"
+#include "fieldformat.h"
 #include "overlay.h"
 
 #include <QGraphicsView>
@@ -66,6 +68,9 @@ public:
     bool finishFieldEditing();
     // Fields marked required that are still empty.
     QList<FormFieldItem *> emptyRequiredFields() const;
+    // Fields worked out from others with the form maker's own JavaScript, which Kachet
+    // doesn't run: they keep the value they have.
+    int uncalculatedFields() const { return m_uncalculatedFields; }
     // The PDF with the fields' current values written in; `original` if none changed.
     QByteArray pdfWithFieldValues(const QByteArray &original) const;
     // Tab and Shift+Tab: the next or previous field in reading order (page by page, top
@@ -169,6 +174,8 @@ private:
     void createFields();
     void changeFields(const QList<FormFieldItem *> &fields, const QVariantList &after, const QString &text);
     void fieldChanged(int page);
+    // Works out the calculated fields again; returns the pages whose fields changed.
+    QSet<int> recalculate();
     void openFieldEditor(FormFieldItem *field);
     // Closes the open field editor, keeping what was typed if `keep`. Returns false (and
     // leaves it open) when what was typed doesn't fit the field's format.
@@ -191,6 +198,19 @@ private:
     std::vector<std::unique_ptr<Poppler::FormField>> m_fieldStore; // owns what the items point at
     QList<FormFieldItem *> m_fieldItems;
     QSet<QString> m_requiredFields; // full names, from the PDF (Poppler doesn't say)
+    // Calculated fields (totals...), in the order the form works them out.
+    struct FieldCalculation {
+        QString target;
+        FieldCalc::Calculation calculation;
+        FieldFormat::Rule rule; // how the target shows its value
+    };
+    QList<FieldCalculation> m_calculations;
+    QStringList m_calculationOrder; // the form's /CO, full names
+    int m_uncalculatedFields = 0;
+    // Text and choice fields by full name (one per widget, and the page it's on), and the
+    // names in document order.
+    QMultiHash<QString, std::pair<Poppler::FormField *, int>> m_fieldsByName;
+    QStringList m_fieldNames;
     bool m_fieldsChanged = false;
     QGraphicsProxyWidget *m_fieldEditor = nullptr;
     FormFieldItem *m_editedField = nullptr;

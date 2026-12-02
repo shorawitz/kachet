@@ -6,6 +6,7 @@ find_package(Qt6 ${QT_MIN_VERSION} REQUIRED COMPONENTS Test)
 
 ecm_add_tests(
     datestamptest.cpp
+    fieldcalctest.cpp
     pagegeometrytest.cpp
     signaturelibrarytest.cpp
     LINK_LIBRARIES kachetcore Qt6::Test
@@ -61,6 +62,13 @@ ecm_add_tests(
 ecm_add_test(fieldvalidationtest.cpp
     ${CMAKE_SOURCE_DIR}/src/kachet.qrc
     TEST_NAME fieldvalidationtest
+    LINK_LIBRARIES kachetui PkgConfig::QPDF Qt6::Test
+)
+
+# Calculated fields: totals worked out as the form is filled in.
+ecm_add_test(fieldcalculationtest.cpp
+    ${CMAKE_SOURCE_DIR}/src/kachet.qrc
+    TEST_NAME fieldcalculationtest
     LINK_LIBRARIES kachetui PkgConfig::QPDF Qt6::Test
 )
 

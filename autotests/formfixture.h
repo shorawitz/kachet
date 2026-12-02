@@ -8,6 +8,7 @@
 #pragma once
 #include <QByteArray>
 #include <qpdf/QPDF.hh>
+#include <qpdf/QPDFAcroFormDocumentHelper.hh>
 #include <qpdf/QPDFPageDocumentHelper.hh>
 #include <qpdf/QPDFWriter.hh>
 #include <string>
@@ -134,6 +135,87 @@ inline QByteArray makeFormatsPdf()
     page.replaceKey("/Annots", fields);
     QPDFPageDocumentHelper(pdf).addPage(QPDFPageObjectHelper(page), false);
     pdf.getRoot().replaceKey("/AcroForm", QPDFObjectHandle::newDictionary({{"/Fields", fields}, {"/DR", QPDFObjectHandle::newDictionary({{"/Font", QPDFObjectHandle::newDictionary({{"/Helv", helv}})}})}, {"/DA", str("/Helv 0 Tf 0 g")}}));
+    QPDFWriter w(pdf);
+    w.setOutputMemory();
+    w.write();
+    auto buf = w.getBufferSharedPointer();
+    return QByteArray(reinterpret_cast<const char *>(buf->getBuffer()), qsizetype(buf->getSize()));
+}
+
+// The text drawn in a field's appearance (what every reader shows), from saved bytes.
+inline QByteArray appearanceOf(const QByteArray &pdf, const std::string &fieldName)
+{
+    QPDF q;
+    q.processMemoryFile("form", pdf.constData(), size_t(pdf.size()));
+    for (QPDFFormFieldObjectHelper &f : QPDFAcroFormDocumentHelper(q).getFormFields()) {
+        if (f.getFullyQualifiedName() != fieldName)
+            continue;
+        QPDFObjectHandle normal = f.getObjectHandle().getKey("/AP").getKey("/N");
+        if (normal.isStream()) {
+            const auto data = normal.getStreamData();
+            return QByteArray(reinterpret_cast<const char *>(data->getBuffer()), qsizetype(data->getSize()));
+        }
+    }
+    return {};
+}
+
+// A form that works things out: "qty" and "price" make "subtotal" (simplified field
+// notation, qty * price), and "subtotal" and "shipping" make "total" (the sum). Both
+// are locked and shown as money. "total" comes first on the page, but the form's
+// calculation order (/CO) puts "subtotal" first, as it must be. "line.1" and "line.2"
+// make "lines" (the sum of the group "line"); "custom" is worked out by the form's own
+// JavaScript, which Kachet doesn't run.
+inline QByteArray makeCalculationPdf()
+{
+    QPDF pdf;
+    pdf.emptyPDF();
+    auto name = [](const char *n) { return QPDFObjectHandle::newName(n); };
+    auto str = [](const char *s) { return QPDFObjectHandle::newUnicodeString(s); };
+    auto rect = [](double a, double b, double c, double d) { return QPDFObjectHandle::newArray(QPDFObjectHandle::Rectangle(a, b, c, d)); };
+    auto js = [&](const char *script) { return QPDFObjectHandle::newDictionary({{"/S", name("/JavaScript")}, {"/JS", str(script)}}); };
+    QPDFObjectHandle helv = pdf.makeIndirectObject(QPDFObjectHandle::newDictionary({{"/Type", name("/Font")}, {"/Subtype", name("/Type1")}, {"/BaseFont", name("/Helvetica")}, {"/Encoding", name("/WinAnsiEncoding")}}));
+    QPDFObjectHandle page = pdf.makeIndirectObject(QPDFObjectHandle::newDictionary({
+        {"/Type", name("/Page")}, {"/MediaBox", rect(0, 0, 612, 792)},
+        {"/Resources", QPDFObjectHandle::newDictionary({{"/Font", QPDFObjectHandle::newDictionary({{"/Helv", helv}})}})},
+    }));
+    const char *money = "AFNumber_Format(2, 0, 0, 0, \"$\", true);";
+    auto widget = [&](const char *t, double y, bool locked, const char *format, const char *calculate) {
+        QPDFObjectHandle f = pdf.makeIndirectObject(QPDFObjectHandle::newDictionary({
+            {"/Type", name("/Annot")}, {"/Subtype", name("/Widget")}, {"/FT", name("/Tx")}, {"/T", str(t)},
+            {"/Rect", rect(150, y, 350, y + 20)}, {"/DA", str("/Helv 12 Tf 0 g")}, {"/F", QPDFObjectHandle::newInteger(4)}, {"/P", page},
+        }));
+        QPDFObjectHandle aa = QPDFObjectHandle::newDictionary();
+        if (format) aa.replaceKey("/F", js(format));
+        if (calculate) aa.replaceKey("/C", js(calculate));
+        if (aa.getKeys().size()) f.replaceKey("/AA", aa);
+        if (locked) f.replaceKey("/Ff", QPDFObjectHandle::newInteger(1));
+        return f;
+    };
+    QPDFObjectHandle total = widget("total", 700, true, money, "AFSimple_Calculate(\"SUM\", new Array (\"subtotal\", \"shipping\"));");
+    QPDFObjectHandle qty = widget("qty", 650, false, nullptr, nullptr);
+    QPDFObjectHandle price = widget("price", 600, false, money, nullptr);
+    QPDFObjectHandle subtotal = widget("subtotal", 550, true, money,
+                                       "/** BVCALC qty * price EVCALC **/ event.value = AFMakeNumber(getField(\"qty\").value) * AFMakeNumber(getField(\"price\").value)");
+    QPDFObjectHandle shipping = widget("shipping", 500, false, money, nullptr);
+    QPDFObjectHandle lines = widget("lines", 450, true, nullptr, "AFSimple_Calculate(\"SUM\", new Array (\"line\"));");
+    QPDFObjectHandle custom = widget("custom", 400, true, nullptr, "event.value = this.getField(\"qty\").value * 2;");
+    // The group "line": a parent field with two widgets, "line.1" and "line.2".
+    QPDFObjectHandle line = pdf.makeIndirectObject(QPDFObjectHandle::newDictionary({{"/FT", name("/Tx")}, {"/T", str("line")}}));
+    QPDFObjectHandle line1 = widget("1", 350, false, nullptr, nullptr);
+    QPDFObjectHandle line2 = widget("2", 300, false, nullptr, nullptr);
+    for (QPDFObjectHandle kid : {line1, line2}) {
+        kid.removeKey("/FT");
+        kid.replaceKey("/Parent", line);
+    }
+    line.replaceKey("/Kids", QPDFObjectHandle::newArray({line1, line2}));
+    custom.replaceKey("/V", str("kept"));
+    page.replaceKey("/Annots", QPDFObjectHandle::newArray({total, qty, price, subtotal, shipping, lines, custom, line1, line2}));
+    QPDFPageDocumentHelper(pdf).addPage(QPDFPageObjectHelper(page), false);
+    pdf.getRoot().replaceKey("/AcroForm", QPDFObjectHandle::newDictionary({
+        {"/Fields", QPDFObjectHandle::newArray({total, qty, price, subtotal, shipping, lines, custom, line})},
+        {"/CO", QPDFObjectHandle::newArray({subtotal, total, lines, custom})},
+        {"/DR", QPDFObjectHandle::newDictionary({{"/Font", QPDFObjectHandle::newDictionary({{"/Helv", helv}})}})}, {"/DA", str("/Helv 0 Tf 0 g")},
+    }));
     QPDFWriter w(pdf);
     w.setOutputMemory();
     w.write();

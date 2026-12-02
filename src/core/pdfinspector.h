@@ -25,6 +25,8 @@ struct PdfInfo {
     int emptySignatureFields = 0;
     // The full names of the fields their maker marked required (and didn't lock).
     QStringList requiredFields;
+    // The order the form works out its calculated fields in (/CO), as full names.
+    QStringList calculationOrder;
 };
 
 PdfInfo inspectPdf(const QByteArray &pdf);

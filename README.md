@@ -38,7 +38,9 @@ roadmap for what v1 still needs.
   money ($1,234.50), dates, times, ZIP codes, phone and social security numbers, patterns
   and ranges (Acrobat's `AF…` functions; Kachet runs no other JavaScript). A value that
   doesn't fit isn't taken, with a note saying what is wanted, and required fields are
-  outlined in red until filled in.
+  outlined in red until filled in. Totals and other calculated fields follow as you fill
+  in, in the form's own order: sums, products, averages, minimums and maximums, and
+  Acrobat's simplified field notation (`Qty * Price + Shipping`).
 - **Digital signatures too.** Sign Digitally signs a copy with your certificate, so anyone
   can check it wasn't changed afterwards; the box shows your handwritten signature and
   who signed. Place the box, move or resize it like anything else, then double-click it
