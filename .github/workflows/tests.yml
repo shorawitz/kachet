@@ -23,7 +23,9 @@ jobs:
     container: ubuntu:26.04
     timeout-minutes: 30
     env:
-      LANG: C.UTF-8
+      # A real locale, as people run Kachet in: in the C locale gettext turns
+      # translations off, and the translation test would skip.
+      LANG: en_US.UTF-8
     steps:
       - name: Install build and test dependencies
         env:
@@ -42,7 +44,9 @@ jobs:
             fonts-urw-base35 fonts-liberation \
             gpgsm gpg-agent \
             fonts-noto-core fonts-noto-cjk \
-            appstream
+            appstream \
+            locales
+          locale-gen en_US.UTF-8
 
       - uses: actions/checkout@v4
 

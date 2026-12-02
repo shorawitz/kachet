@@ -8,6 +8,8 @@
 #include "pagegeometry.h"
 #include "qpdfbytes.h"
 
+#include <KLocalizedString>
+
 #include <QBuffer>
 #include <QCryptographicHash>
 #include <QHash>
@@ -436,7 +438,7 @@ OverlayWriter::Result OverlayWriter::write(const QByteArray &originalPdf, const 
         QMap<int, QList<const Overlay *>> byPage;
         for (const Overlay &o : overlays) {
             if (o.page < 0 || o.page >= int(pages.size())) {
-                result.error = QStringLiteral("An overlay is on page %1, but the document has %2 pages.").arg(o.page + 1).arg(pages.size());
+                result.error = i18n("Something added is on page %1, but the document has %2 pages.", o.page + 1, int(pages.size()));
                 return result;
             }
             byPage[o.page].append(&o);
@@ -473,7 +475,7 @@ OverlayWriter::Result OverlayWriter::write(const QByteArray &originalPdf, const 
             }
             drawnPages = QPDFPageDocumentHelper(*drawn).getAllPages();
             if (drawnPages.size() != size_t(toDraw.size())) {
-                result.error = QStringLiteral("Could not draw the text.");
+                result.error = i18n("Could not draw the text.");
                 return result;
             }
         }

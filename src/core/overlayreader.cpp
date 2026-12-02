@@ -7,6 +7,8 @@
 #include "overlaywriter.h"
 #include "qpdfbytes.h"
 
+#include <KLocalizedString>
+
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -137,7 +139,7 @@ OverlayReader::Result readUnrecorded(QPDF &pdf)
     std::vector<Lift> lifts;
     auto fail = [&](int page) {
         result = OverlayReader::Result();
-        result.problem = u"Page %1 was changed by another program after Kachet saved it."_s.arg(page + 1);
+        result.problem = i18n("Page %1 was changed by another program after Kachet saved it.", page + 1);
         return result;
     };
 
@@ -268,13 +270,13 @@ OverlayReader::Result OverlayReader::read(const QByteArray &bytes)
             return result;
         };
         if (record.getKey("/Version").isInteger() && record.getKey("/Version").getIntValue() > 1)
-            return fail(u"It was saved by a newer version of Kachet."_s);
+            return fail(i18n("It was saved by a newer version of Kachet."));
 
         const QPDFObjectHandle pagesRecord = record.getKey("/Pages");
         const QPDFObjectHandle imagesRecord = record.getKey("/Images");
         const QPDFObjectHandle data = record.getKey("/Data");
         if (!pagesRecord.isArray() || !imagesRecord.isArray() || !data.isStream())
-            return fail(u"Its Kachet record is damaged."_s);
+            return fail(i18n("Its Kachet record is damaged."));
         const QJsonArray overlays = QJsonDocument::fromJson(streamData(data)).object().value(u"overlays"_s).toArray();
 
         std::vector<QPDFPageObjectHelper> pages = QPDFPageDocumentHelper(pdf).getAllPages();
@@ -291,11 +293,11 @@ OverlayReader::Result OverlayReader::read(const QByteArray &bytes)
                 if (sameObject(pages[i].getObjectHandle(), pageRef))
                     index = int(i);
             if (index < 0)
-                return fail(u"A page Kachet wrote on is gone."_s);
+                return fail(i18n("A page Kachet wrote on is gone."));
 
             const QPDFObjectHandle ours = entry.getKey("/Contents");
             const QPDFObjectHandle contents = pages[size_t(index)].getObjectHandle().getKey("/Contents");
-            const QString changed = u"Page %1 was changed by another program after Kachet saved it."_s.arg(index + 1);
+            const QString changed = i18n("Page %1 was changed by another program after Kachet saved it.", index + 1);
             if (!ours.isArray() || ours.getArrayNItems() != 3 || !contents.isArray() || contents.getArrayNItems() < 3)
                 return fail(changed);
             // Ours must still be first (the "q"), and second-to-last and last.
@@ -322,19 +324,19 @@ OverlayReader::Result OverlayReader::read(const QByteArray &bytes)
             const int entry = o.value(u"pageEntry"_s).toInt(-1);
             const QJsonArray r = o.value(u"rect"_s).toArray();
             if (entry < 0 || entry >= pageIndexOfEntry.size() || r.size() != 4)
-                return fail(u"Its Kachet record is damaged."_s);
+                return fail(i18n("Its Kachet record is damaged."));
             Overlay overlay;
             overlay.page = pageIndexOfEntry.at(entry);
             overlay.rect = QRectF(r.at(0).toDouble(), r.at(1).toDouble(), r.at(2).toDouble(), r.at(3).toDouble());
             if (o.value(u"kind"_s).toString() == u"image"_s) {
                 const int image = o.value(u"image"_s).toInt(-1);
                 if (image < 0 || image >= imagesRecord.getArrayNItems())
-                    return fail(u"Its Kachet record is damaged."_s);
+                    return fail(i18n("Its Kachet record is damaged."));
                 overlay.kind = Overlay::Kind::Image;
                 overlay.image = decodeImage(imagesRecord.getArrayItem(image));
                 overlay.imageKey = QByteArray::fromHex(o.value(u"imageKey"_s).toString().toLatin1());
                 if (overlay.image.isNull())
-                    return fail(u"Its Kachet record is damaged."_s);
+                    return fail(i18n("Its Kachet record is damaged."));
             } else {
                 overlay.kind = Overlay::Kind::Text;
                 overlay.text = o.value(u"text"_s).toString();
