@@ -170,10 +170,33 @@ offers to make you a personal certificate. The signed copy opens, checked.
 - [x] A Flatpak build from the source tree
 
 ### Later
-- Translations
+- Translations into other languages (Kachet is ready for them: see [Translating](#translating))
 - Additions to a signed PDF as annotations, if PDF readers' checks call for it
 - [Blankett](https://github.com/shorawitz/blankett), a sibling app for making forms:
   adding fields, formats and totals to a PDF
+
+## Translating
+
+Kachet's text is in `po/kachet.pot`, the template translations start from. Each
+language is one file, `po/<language>/kachet.po`, built and installed with the app.
+
+```bash
+# Start a language (here German), then fill in the msgstr lines with a PO editor
+# such as Lokalize, or any text editor
+mkdir -p po/de
+msginit --input=po/kachet.pot --output=po/de/kachet.po --locale=de_DE.UTF-8
+
+# After Kachet's text changes: refresh the template, then bring a language up to date
+scripts/extract-messages.sh
+msgmerge --update po/de/kachet.po po/kachet.pot
+
+# Try it: build and install, then run Kachet in that language
+cmake --build build && cmake --install build
+LANGUAGE=de kachet
+```
+
+Send the `.po` file as a pull request. Translations should come from someone who speaks
+the language.
 
 ## Reporting problems and ideas
 

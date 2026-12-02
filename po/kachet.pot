@@ -1,0 +1,1287 @@
+# SOME DESCRIPTIVE TITLE.
+# Copyright (C) YEAR David Christensen
+# This file is distributed under the same license as the kachet package.
+# FIRST AUTHOR <EMAIL@ADDRESS>, YEAR.
+#
+#, fuzzy
+msgid ""
+msgstr ""
+"Project-Id-Version: kachet 0.2.0\n"
+"Report-Msgid-Bugs-To: https://github.com/shorawitz/kachet/issues\n"
+"POT-Creation-Date: 2026-12-02 15:16-0700\n"
+"PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
+"Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
+"Language-Team: LANGUAGE <LL@li.org>\n"
+"Language: \n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=INTEGER; plural=EXPRESSION;\n"
+
+#. i18n: file: src/kachetui.rc
+#: src/kachetui.rc:2
+#, kde-format
+msgid "&Insert"
+msgstr ""
+
+#. i18n: file: src/kachetui.rc
+#: src/kachetui.rc:4
+#, kde-format
+msgid "Si&gnatures"
+msgstr ""
+
+#. i18n: file: src/kachetui.rc
+#: src/kachetui.rc:6
+#, kde-format
+msgid "Main Toolbar"
+msgstr ""
+
+#: src/core/fieldformat.cpp:411
+#, kde-format
+msgctxt "@info explains a character in a pattern such as 999-99-9999"
+msgid "9 is a digit"
+msgstr ""
+
+#: src/core/fieldformat.cpp:413
+#, kde-format
+msgctxt "@info explains a character in a pattern such as AA-9999"
+msgid "A is a letter"
+msgstr ""
+
+#: src/core/fieldformat.cpp:415
+#, kde-format
+msgctxt "@info explains a character in a pattern"
+msgid "O is a letter or digit"
+msgstr ""
+
+#: src/core/fieldformat.cpp:417
+#, kde-format
+msgctxt "@info explains a character in a pattern"
+msgid "X is any character"
+msgstr ""
+
+#: src/core/fieldformat.cpp:418
+#, kde-format
+msgctxt "@info %1 is a pattern such as 999-99-9999, %2 what its letters mean"
+msgid "Enter it in the form %1 (%2)."
+msgstr ""
+
+#: src/core/fieldformat.cpp:424
+#, kde-format
+msgctxt "@info"
+msgid "Enter a number from %1 to %2."
+msgstr ""
+
+#: src/core/fieldformat.cpp:426
+#, kde-format
+msgctxt "@info"
+msgid "Enter a number of at least %1."
+msgstr ""
+
+#: src/core/fieldformat.cpp:427
+#, kde-format
+msgctxt "@info"
+msgid "Enter a number of at most %1."
+msgstr ""
+
+#: src/core/fieldformat.cpp:513
+#, kde-format
+msgctxt "@info %1 is an example"
+msgid "Enter a percentage, like %1."
+msgstr ""
+
+#: src/core/fieldformat.cpp:514
+#, kde-format
+msgctxt "@info"
+msgid "Enter a number."
+msgstr ""
+
+#: src/core/fieldformat.cpp:515
+#, kde-format
+msgctxt "@info %1 is an example"
+msgid "Enter a number, like %1."
+msgstr ""
+
+#: src/core/fieldformat.cpp:534
+#, kde-format
+msgctxt "@info %1 is today's date in the field's format, %2 the format"
+msgid "Enter a date like %1 (%2)."
+msgstr ""
+
+#: src/core/fieldformat.cpp:546
+#, kde-format
+msgctxt "@info %1 is an example time in the field's format"
+msgid "Enter a time like %1."
+msgstr ""
+
+#: src/core/fieldformat.cpp:560
+#, kde-format
+msgctxt "@info"
+msgid "Enter a 5-digit ZIP code."
+msgstr ""
+
+#: src/core/fieldformat.cpp:563
+#, kde-format
+msgctxt "@info"
+msgid "Enter a ZIP+4 code, like 12345-6789."
+msgstr ""
+
+#: src/core/fieldformat.cpp:566
+#, kde-format
+msgctxt "@info"
+msgid "Enter a phone number, like (555) 123-4567."
+msgstr ""
+
+#: src/core/fieldformat.cpp:569
+#, kde-format
+msgctxt "@info"
+msgid "Enter a social security number, like 123-45-6789."
+msgstr ""
+
+#: src/core/overlayreader.cpp:142 src/core/overlayreader.cpp:300
+#, kde-format
+msgid "Page %1 was changed by another program after Kachet saved it."
+msgstr ""
+
+#: src/core/overlayreader.cpp:273
+#, kde-format
+msgid "It was saved by a newer version of Kachet."
+msgstr ""
+
+#: src/core/overlayreader.cpp:279 src/core/overlayreader.cpp:327
+#: src/core/overlayreader.cpp:334 src/core/overlayreader.cpp:339
+#, kde-format
+msgid "Its Kachet record is damaged."
+msgstr ""
+
+#: src/core/overlayreader.cpp:296
+#, kde-format
+msgid "A page Kachet wrote on is gone."
+msgstr ""
+
+#: src/core/overlaywriter.cpp:441
+#, kde-format
+msgid "Something added is on page %1, but the document has %2 pages."
+msgstr ""
+
+#: src/core/overlaywriter.cpp:478
+#, kde-format
+msgid "Could not draw the text."
+msgstr ""
+
+#: src/main.cpp:22
+#, kde-format
+msgid "Kachet"
+msgstr ""
+
+#: src/main.cpp:24
+#, kde-format
+msgid "Fill in and sign PDF forms without making them bigger"
+msgstr ""
+
+#: src/main.cpp:26
+#, kde-format
+msgid "© 2026 David Christensen"
+msgstr ""
+
+#: src/main.cpp:33
+#, kde-format
+msgid "PDF to open"
+msgstr ""
+
+#: src/main.cpp:35
+#, kde-format
+msgid "Save a screenshot of the window to <file> and quit."
+msgstr ""
+
+#: src/ui/digitalsigning.cpp:99
+#, kde-format
+msgid "GnuPG's gpgsm isn't installed (package gpgsm)."
+msgstr ""
+
+#: src/ui/digitalsigning.cpp:110
+#, kde-format
+msgid "gpgsm failed."
+msgstr ""
+
+#: src/ui/digitalsigning.cpp:179
+#, kde-format
+msgid "Digitally signed by"
+msgstr ""
+
+#: src/ui/digitalsigning.cpp:181
+#, kde-format
+msgid "Reason: %1"
+msgstr ""
+
+#: src/ui/digitalsigning.cpp:183
+#, kde-format
+msgid "Location: %1"
+msgstr ""
+
+#: src/ui/digitalsigning.cpp:199
+#, kde-format
+msgid "This computer can't sign with that kind of certificate."
+msgstr ""
+
+#: src/ui/digitalsigning.cpp:204
+#, kde-format
+msgid "The document could not be read for signing."
+msgstr ""
+
+#: src/ui/digitalsigning.cpp:220
+#, kde-format
+msgid "Could not prepare the signature's picture."
+msgstr ""
+
+#: src/ui/digitalsigning.cpp:230
+#, kde-format
+msgid "Digitally signed by %1"
+msgstr ""
+
+#: src/ui/digitalsigning.cpp:244
+#, kde-format
+msgid "That signature field is already signed."
+msgstr ""
+
+#: src/ui/digitalsigning.cpp:254
+#, kde-format
+msgid "The signature field “%1” wasn't found."
+msgstr ""
+
+#: src/ui/digitalsigning.cpp:273
+#, kde-format
+msgid "Signing was cancelled."
+msgstr ""
+
+#: src/ui/digitalsigning.cpp:276
+#, kde-format
+msgid "The password or passphrase wasn't right."
+msgstr ""
+
+#: src/ui/digitalsigning.cpp:279
+#, kde-format
+msgid "The certificate's private key wasn't found."
+msgstr ""
+
+#: src/ui/digitalsigning.cpp:282
+#, kde-format
+msgid "The signed file could not be written."
+msgstr ""
+
+#: src/ui/digitalsigning.cpp:285
+#, kde-format
+msgid "Signing failed."
+msgstr ""
+
+#: src/ui/digitalsigning.cpp:285
+#, kde-format
+msgid "Signing failed: %1"
+msgstr ""
+
+#: src/ui/digitalsigning.cpp:359
+#, kde-format
+msgid "Could not prepare the certificate's settings."
+msgstr ""
+
+#: src/ui/formfields.cpp:24
+#, kde-format
+msgid "Click to sign here digitally"
+msgstr ""
+
+#: src/ui/mainwindow.cpp:66
+#, kde-format
+msgid "Images (*.png *.jpg *.jpeg *.webp *.bmp *.tif *.tiff)"
+msgstr ""
+
+#: src/ui/mainwindow.cpp:124
+#, kde-format
+msgid "Pages"
+msgstr ""
+
+#: src/ui/mainwindow.cpp:130
+#, kde-format
+msgid "Show &Pages Panel"
+msgstr ""
+
+#: src/ui/mainwindow.cpp:146
+#, kde-format
+msgid "Esc puts back what was there."
+msgstr ""
+
+#: src/ui/mainwindow.cpp:150
+#, kde-format
+msgid ""
+"Move or resize the box, then double-click it (or press Enter) to sign. "
+"Delete removes it."
+msgstr ""
+
+#: src/ui/mainwindow.cpp:164 src/ui/mainwindow.cpp:166
+#, kde-format
+msgctxt "@info:status zoom level"
+msgid "%1%"
+msgstr ""
+
+#: src/ui/mainwindow.cpp:198
+#, kde-format
+msgid "&Undo"
+msgstr ""
+
+#: src/ui/mainwindow.cpp:198
+#, kde-format
+msgctxt "@action %1 is what gets undone"
+msgid "&Undo %1"
+msgstr ""
+
+#: src/ui/mainwindow.cpp:201
+#, kde-format
+msgid "Re&do"
+msgstr ""
+
+#: src/ui/mainwindow.cpp:201
+#, kde-format
+msgctxt "@action %1 is what gets redone"
+msgid "Re&do %1"
+msgstr ""
+
+#: src/ui/mainwindow.cpp:214
+#, kde-format
+msgid "Add &Text"
+msgstr ""
+
+#: src/ui/mainwindow.cpp:216
+#, kde-format
+msgid "Click on the page to type there"
+msgstr ""
+
+#: src/ui/mainwindow.cpp:222
+#, kde-format
+msgid "Add &Signature"
+msgstr ""
+
+#: src/ui/mainwindow.cpp:224
+#, kde-format
+msgid ""
+"Click on the page to place your signature; the arrow picks another or makes "
+"a new one"
+msgstr ""
+
+#: src/ui/mainwindow.cpp:247
+#, kde-format
+msgid "Add &Check Mark"
+msgstr ""
+
+#: src/ui/mainwindow.cpp:249
+#, kde-format
+msgid "Click a box on the form to tick it"
+msgstr ""
+
+#: src/ui/mainwindow.cpp:252
+#, kde-format
+msgid "Add Check Mark"
+msgstr ""
+
+#: src/ui/mainwindow.cpp:256
+#, kde-format
+msgid "Add &X Mark"
+msgstr ""
+
+#: src/ui/mainwindow.cpp:258
+#, kde-format
+msgid "Click a box on the form to cross it"
+msgstr ""
+
+#: src/ui/mainwindow.cpp:261
+#, kde-format
+msgid "Add X Mark"
+msgstr ""
+
+#: src/ui/mainwindow.cpp:265
+#, kde-format
+msgid "Add &Today's Date"
+msgstr ""
+
+#: src/ui/mainwindow.cpp:267
+#, kde-format
+msgid "Click where today's date goes"
+msgstr ""
+
+#: src/ui/mainwindow.cpp:272
+#, kde-format
+msgid "Date &Format"
+msgstr ""
+
+#: src/ui/mainwindow.cpp:283
+#, kde-format
+msgid "Sign &Digitally…"
+msgstr ""
+
+#: src/ui/mainwindow.cpp:285
+#, kde-format
+msgid ""
+"Sign a copy with your certificate, so anyone can check it wasn't changed "
+"afterwards"
+msgstr ""
+
+#: src/ui/mainwindow.cpp:289
+#, kde-format
+msgid "&Draw New Signature…"
+msgstr ""
+
+#: src/ui/mainwindow.cpp:291
+#, kde-format
+msgid "Sign with the mouse or a pen tablet"
+msgstr ""
+
+#: src/ui/mainwindow.cpp:295
+#, kde-format
+msgid "&New Signature from Image…"
+msgstr ""
+
+#: src/ui/mainwindow.cpp:300
+#, kde-format
+msgid "Add &Image…"
+msgstr ""
+
+#: src/ui/mainwindow.cpp:305
+#, kde-format
+msgid "&Remove Selected"
+msgstr ""
+
+#: src/ui/mainwindow.cpp:307
+#, kde-format
+msgid "Remove the selected text or image (Delete)"
+msgstr ""
+
+#: src/ui/mainwindow.cpp:311
+#, kde-format
+msgid "Text &Colour"
+msgstr ""
+
+#: src/ui/mainwindow.cpp:313
+#, kde-format
+msgid "Colour of the selected text and marks, and of new ones"
+msgstr ""
+
+#: src/ui/mainwindow.cpp:316
+#, kde-format
+msgid "&Black"
+msgstr ""
+
+#: src/ui/mainwindow.cpp:316
+#, kde-format
+msgid "B&lue"
+msgstr ""
+
+#: src/ui/mainwindow.cpp:325
+#, kde-format
+msgid "&Other Colour…"
+msgstr ""
+
+#: src/ui/mainwindow.cpp:328
+#, kde-format
+msgid "Text Colour"
+msgstr ""
+
+#: src/ui/mainwindow.cpp:339
+#, kde-format
+msgid "&Bigger Text"
+msgstr ""
+
+#: src/ui/mainwindow.cpp:345
+#, kde-format
+msgid "S&maller Text"
+msgstr ""
+
+#: src/ui/mainwindow.cpp:357 src/ui/mainwindow.cpp:368
+#, kde-format
+msgid "Could not open %1: %2"
+msgstr ""
+
+#: src/ui/mainwindow.cpp:389
+#, kde-format
+msgid "The item Kachet added to this copy can be moved and edited again."
+msgid_plural ""
+"The %1 items Kachet added to this copy can be moved and edited again."
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/ui/mainwindow.cpp:395
+#, kde-format
+msgid ""
+"What Kachet added to this copy earlier is now part of the page and can't be "
+"edited: %1"
+msgstr ""
+
+#: src/ui/mainwindow.cpp:406
+#, kde-format
+msgid ""
+"This form's fields are locked by whoever made it, so they can't be changed."
+msgstr ""
+
+#: src/ui/mainwindow.cpp:408
+#, kde-format
+msgid ""
+"This form has fill-in fields, shown in blue: click one, or press Tab, to "
+"fill it in (1 more is locked by whoever made it)."
+msgid_plural ""
+"This form has fill-in fields, shown in blue: click one, or press Tab, to "
+"fill it in (%1 more are locked by whoever made it)."
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/ui/mainwindow.cpp:411
+#, kde-format
+msgid ""
+"This form has its own fill-in fields, shown in blue: click one, or press "
+"Tab, to fill it in."
+msgstr ""
+
+#: src/ui/mainwindow.cpp:414
+#, kde-format
+msgid "Signature fields (in yellow) are signed with Sign Digitally."
+msgstr ""
+
+#: src/ui/mainwindow.cpp:416
+#, kde-format
+msgid ""
+"1 field is worked out by a script Kachet doesn't run: check it before saving."
+msgid_plural ""
+"%1 fields are worked out by scripts Kachet doesn't run: check them before "
+"saving."
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/ui/mainwindow.cpp:418
+#, kde-format
+msgid "You can still add text, marks and signatures on top."
+msgstr ""
+
+#: src/ui/mainwindow.cpp:454
+#, kde-format
+msgid "Open PDF"
+msgstr ""
+
+#: src/ui/mainwindow.cpp:454 src/ui/mainwindow.cpp:480 src/ui/signdialog.cpp:76
+#, kde-format
+msgid "PDF documents (*.pdf)"
+msgstr ""
+
+#: src/ui/mainwindow.cpp:480
+#, kde-format
+msgid "Save Filled-In Copy"
+msgstr ""
+
+#: src/ui/mainwindow.cpp:506
+#, kde-format
+msgid "A field the form marks as required is still empty (outlined in red)."
+msgid_plural ""
+"%1 fields the form marks as required are still empty (outlined in red)."
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/ui/mainwindow.cpp:508
+#, kde-format
+msgid "Required Fields"
+msgstr ""
+
+#: src/ui/mainwindow.cpp:514
+#, kde-format
+msgctxt "@action:button"
+msgid "Save Anyway"
+msgstr ""
+
+#: src/ui/mainwindow.cpp:520
+#, kde-format
+msgid "Could not save the values filled into the form's fields."
+msgstr ""
+
+#: src/ui/mainwindow.cpp:525
+#, kde-format
+msgid "Could not save: %1"
+msgstr ""
+
+#: src/ui/mainwindow.cpp:528
+#, kde-format
+msgid "Save Anyway"
+msgstr ""
+
+#: src/ui/mainwindow.cpp:532
+#, kde-format
+msgid ""
+"These characters can't be shown in the built-in PDF font and will appear as "
+"“?”: %1"
+msgstr ""
+
+#: src/ui/mainwindow.cpp:539
+#, kde-format
+msgid "Could not save %1: %2"
+msgstr ""
+
+#: src/ui/mainwindow.cpp:545
+#, kde-format
+msgid "Saved %1: %2 (the original is %3)"
+msgstr ""
+
+#: src/ui/mainwindow.cpp:560
+#, kde-format
+msgid "Could not prepare the values filled into the form's fields."
+msgstr ""
+
+#: src/ui/mainwindow.cpp:565
+#, kde-format
+msgid "Could not prepare the document: %1"
+msgstr ""
+
+#: src/ui/mainwindow.cpp:568
+#, kde-format
+msgid "Sign Anyway"
+msgstr ""
+
+#: src/ui/mainwindow.cpp:580
+#, kde-format
+msgid ""
+"This PDF is digitally signed, but Kachet can't add your changes after the "
+"signatures (the file is encrypted or damaged). A copy with your changes will "
+"show its signatures as broken."
+msgstr ""
+
+#: src/ui/mainwindow.cpp:582
+#, kde-format
+msgid "Signed Document"
+msgstr ""
+
+#: src/ui/mainwindow.cpp:606
+#, kde-format
+msgid "Sent 1 page to the printer."
+msgid_plural "Sent %1 pages to the printer."
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/ui/mainwindow.cpp:643
+#, kde-format
+msgid "Save what you added to “%1” before closing it?"
+msgstr ""
+
+#: src/ui/mainwindow.cpp:644
+#, kde-format
+msgid "Unsaved Changes"
+msgstr ""
+
+#: src/ui/mainwindow.cpp:741
+#, kde-format
+msgid ""
+"You don't have a certificate to sign with yet. Create a personal one now, or "
+"set up where your certificates are in Settings?"
+msgstr ""
+
+#: src/ui/mainwindow.cpp:742 src/ui/mainwindow.cpp:804 src/ui/signdialog.cpp:42
+#, kde-format
+msgid "Sign Digitally"
+msgstr ""
+
+#: src/ui/mainwindow.cpp:743
+#, kde-format
+msgid "Create Personal Certificate…"
+msgstr ""
+
+#: src/ui/mainwindow.cpp:744
+#, kde-format
+msgid "Settings…"
+msgstr ""
+
+#: src/ui/mainwindow.cpp:766
+#, kde-format
+msgid ""
+"Click a signature field (in yellow), or drag a box where the signature goes. "
+"Esc cancels."
+msgstr ""
+
+#: src/ui/mainwindow.cpp:767
+#, kde-format
+msgid ""
+"Drag a box where the signature goes, or click for a standard size. Esc "
+"cancels."
+msgstr ""
+
+#: src/ui/mainwindow.cpp:773
+#, kde-format
+msgctxt "@action:button"
+msgid "Sign Anyway"
+msgstr ""
+
+#: src/ui/mainwindow.cpp:779
+#, kde-format
+msgctxt "suffix added to a signed copy's file name"
+msgid "-signed"
+msgstr ""
+
+#: src/ui/mainwindow.cpp:821
+#, kde-format
+msgid "an unknown signer"
+msgstr ""
+
+#: src/ui/mainwindow.cpp:825
+#, kde-format
+msgid "The signature by %1 is broken: the signed document was changed."
+msgstr ""
+
+#: src/ui/mainwindow.cpp:828
+#, kde-format
+msgid "The signature by %1 couldn't be checked on this computer."
+msgstr ""
+
+#: src/ui/mainwindow.cpp:831
+#, kde-format
+msgid ""
+"Signed by %1 on %2. The signature is valid for what was signed; more was "
+"added to the document afterwards."
+msgstr ""
+
+#: src/ui/mainwindow.cpp:833
+#, kde-format
+msgid "Signed by %1 on %2. The signature is valid: nothing changed since."
+msgstr ""
+
+#: src/ui/mainwindow.cpp:834
+#, kde-format
+msgid "The signer's identity isn't verified on this computer."
+msgstr ""
+
+#: src/ui/mainwindow.cpp:838
+#, kde-format
+msgid "This PDF is digitally signed."
+msgstr ""
+
+#: src/ui/mainwindow.cpp:848
+#, kde-format
+msgid ""
+"Changes you save or sign are added after the signatures, which stay valid "
+"for what they signed."
+msgstr ""
+
+#: src/ui/mainwindow.cpp:870
+#, kde-format
+msgid "Add Date"
+msgstr ""
+
+#: src/ui/mainwindow.cpp:871
+#, kde-format
+msgid "Click where the date goes. Double-click it later to change it."
+msgstr ""
+
+#: src/ui/mainwindow.cpp:879
+#, kde-format
+msgid ""
+"You don't have a signature yet. Draw one with the mouse or a pen, or use a "
+"picture of it?"
+msgstr ""
+
+#: src/ui/mainwindow.cpp:880
+#, kde-format
+msgid "Add Signature"
+msgstr ""
+
+#: src/ui/mainwindow.cpp:881
+#, kde-format
+msgid "Draw It"
+msgstr ""
+
+#: src/ui/mainwindow.cpp:882
+#, kde-format
+msgid "Use a Picture…"
+msgstr ""
+
+#: src/ui/mainwindow.cpp:899
+#, kde-format
+msgid "Click where the signature goes. Drag its corner to resize it."
+msgstr ""
+
+#: src/ui/mainwindow.cpp:914
+#, kde-format
+msgid "Signature Image (a scan or photo of it on white paper)"
+msgstr ""
+
+#: src/ui/mainwindow.cpp:921
+#, kde-format
+msgid "Could not read %1 as a picture."
+msgstr ""
+
+#: src/ui/mainwindow.cpp:925 src/ui/signaturepad.cpp:219
+#: src/ui/signdialog.cpp:216
+#, kde-format
+msgid "Name:"
+msgstr ""
+
+#: src/ui/mainwindow.cpp:925
+#, kde-format
+msgid "New Signature"
+msgstr ""
+
+#: src/ui/mainwindow.cpp:925 src/ui/signaturepad.cpp:194
+#, kde-format
+msgid "Signature"
+msgstr ""
+
+#: src/ui/mainwindow.cpp:929 src/ui/signaturepad.cpp:238
+#, kde-format
+msgid "A signature called “%1” already exists. Replace it?"
+msgstr ""
+
+#: src/ui/mainwindow.cpp:935
+#, kde-format
+msgid ""
+"Could not find a signature in that picture. Use dark ink on light paper, "
+"cropped close, or a picture with a transparent background."
+msgstr ""
+
+#: src/ui/mainwindow.cpp:946 src/ui/pageview.cpp:323 src/ui/pageview.cpp:335
+#, kde-format
+msgid "Add Image"
+msgstr ""
+
+#: src/ui/mainwindow.cpp:958
+#, kde-format
+msgid "Click where the image goes."
+msgstr ""
+
+#: src/ui/overlayitems.cpp:335
+#, kde-format
+msgctxt "@info on the box where a digital signature goes"
+msgid ""
+"Digital signature\n"
+"Double-click to sign"
+msgstr ""
+
+#: src/ui/pageview.cpp:452
+#, kde-format
+msgid "Add Text"
+msgstr ""
+
+#: src/ui/pageview.cpp:1001 src/ui/pageview.cpp:1141
+#, kde-format
+msgctxt "@action undo text; %1 is the field's name"
+msgid "Fill In “%1”"
+msgstr ""
+
+#: src/ui/pageview.cpp:1043
+#, kde-format
+msgid "Other…"
+msgstr ""
+
+#: src/ui/pageview.cpp:1051
+#, kde-format
+msgid "Value:"
+msgstr ""
+
+#: src/ui/settingsdialog.cpp:36
+#, kde-format
+msgid "Filling In"
+msgstr ""
+
+#: src/ui/settingsdialog.cpp:36
+#, kde-format
+msgid "New text, marks and dates"
+msgstr ""
+
+#: src/ui/settingsdialog.cpp:37
+#, kde-format
+msgid "Signatures"
+msgstr ""
+
+#: src/ui/settingsdialog.cpp:37
+#, kde-format
+msgid "Your signatures and how they are placed"
+msgstr ""
+
+#: src/ui/settingsdialog.cpp:38
+#, kde-format
+msgid "Filled-in copies"
+msgstr ""
+
+#: src/ui/settingsdialog.cpp:38
+#, kde-format
+msgid "Saving"
+msgstr ""
+
+#: src/ui/settingsdialog.cpp:39
+#, kde-format
+msgid "Certificates for signing digitally"
+msgstr ""
+
+#: src/ui/settingsdialog.cpp:39
+#, kde-format
+msgid "Digital Signatures"
+msgstr ""
+
+#: src/ui/settingsdialog.cpp:52
+#, kde-format
+msgctxt "unit: points"
+msgid " pt"
+msgstr ""
+
+#: src/ui/settingsdialog.cpp:53
+#, kde-format
+msgid "Most forms are printed in 10 to 12 point text"
+msgstr ""
+
+#: src/ui/settingsdialog.cpp:54
+#, kde-format
+msgid "Text size:"
+msgstr ""
+
+#: src/ui/settingsdialog.cpp:58
+#, kde-format
+msgid "Also on the toolbar, as Text Colour"
+msgstr ""
+
+#: src/ui/settingsdialog.cpp:59
+#, kde-format
+msgid "Text colour:"
+msgstr ""
+
+#: src/ui/settingsdialog.cpp:64
+#, kde-format
+msgid "Today's date in each style; also under Insert > Date Format"
+msgstr ""
+
+#: src/ui/settingsdialog.cpp:65
+#, kde-format
+msgid "Today's date:"
+msgstr ""
+
+#: src/ui/settingsdialog.cpp:79
+#, kde-format
+msgctxt "unit: inches"
+msgid " in"
+msgstr ""
+
+#: src/ui/settingsdialog.cpp:80
+#, kde-format
+msgid "Drag a signature's corner to change its size on the page"
+msgstr ""
+
+#: src/ui/settingsdialog.cpp:81
+#, kde-format
+msgid "Width when placed:"
+msgstr ""
+
+#: src/ui/settingsdialog.cpp:84
+#, kde-format
+msgid "Your signatures:"
+msgstr ""
+
+#: src/ui/settingsdialog.cpp:91
+#, kde-format
+msgid "&Remove"
+msgstr ""
+
+#: src/ui/settingsdialog.cpp:92
+#, kde-format
+msgid "&Open Folder"
+msgstr ""
+
+#: src/ui/settingsdialog.cpp:107
+#, kde-format
+msgid "Remove Signature"
+msgstr ""
+
+#: src/ui/settingsdialog.cpp:107
+#, kde-format
+msgid "Remove the signature “%1”? PDFs you already signed keep it."
+msgstr ""
+
+#: src/ui/settingsdialog.cpp:135
+#, kde-format
+msgid "Certificates you can sign with:"
+msgstr ""
+
+#: src/ui/settingsdialog.cpp:140
+#, kde-format
+msgid "&Create Personal Certificate…"
+msgstr ""
+
+#: src/ui/settingsdialog.cpp:141
+#, kde-format
+msgid "A certificate for signing on this computer, stored with GnuPG"
+msgstr ""
+
+#: src/ui/settingsdialog.cpp:146
+#, kde-format
+msgid "&Refresh"
+msgstr ""
+
+#: src/ui/settingsdialog.cpp:168
+#, kde-format
+msgid "Use Firefox's"
+msgstr ""
+
+#: src/ui/settingsdialog.cpp:174
+#, kde-format
+msgid "NSS certificate store:"
+msgstr ""
+
+#: src/ui/settingsdialog.cpp:176
+#, kde-format
+msgid ""
+"Certificates come from GnuPG (gpgsm) and from the NSS store above, which "
+"Okular and Firefox use too. A different NSS store is used after Kachet "
+"restarts."
+msgstr ""
+
+#: src/ui/settingsdialog.cpp:190 src/ui/signdialog.cpp:44
+#, kde-format
+msgctxt "certificate store"
+msgid "GnuPG"
+msgstr ""
+
+#: src/ui/settingsdialog.cpp:190 src/ui/signdialog.cpp:44
+#, kde-format
+msgctxt "certificate store"
+msgid "NSS"
+msgstr ""
+
+#: src/ui/settingsdialog.cpp:192 src/ui/signdialog.cpp:46
+#, kde-format
+msgctxt "certificate, its store, how long it's valid"
+msgid "%1 (%2, valid until %3)"
+msgstr ""
+
+#: src/ui/settingsdialog.cpp:197
+#, kde-format
+msgid ""
+"None yet. Create a personal certificate, or import one into GnuPG or the NSS "
+"store."
+msgstr ""
+
+#: src/ui/settingsdialog.cpp:206
+#, kde-format
+msgid "Name filled-in copies:"
+msgstr ""
+
+#: src/ui/settingsdialog.cpp:210
+#, kde-format
+msgctxt "example of a copy's file name"
+msgid "form.pdf becomes form%1.pdf"
+msgstr ""
+
+#: src/ui/signaturepad.cpp:99
+#, kde-format
+msgid "Sign above the line with the mouse or a pen"
+msgstr ""
+
+#: src/ui/signaturepad.cpp:191
+#, kde-format
+msgid "Draw New Signature"
+msgstr ""
+
+#: src/ui/signaturepad.cpp:195
+#, kde-format
+msgid "Black"
+msgstr ""
+
+#: src/ui/signaturepad.cpp:196
+#, kde-format
+msgid "Blue"
+msgstr ""
+
+#: src/ui/signaturepad.cpp:198
+#, kde-format
+msgid "&Undo Stroke"
+msgstr ""
+
+#: src/ui/signaturepad.cpp:199
+#, kde-format
+msgid "C&lear"
+msgstr ""
+
+#: src/ui/signaturepad.cpp:220
+#, kde-format
+msgid "Ink:"
+msgstr ""
+
+#: src/ui/signaturepad.cpp:244
+#, kde-format
+msgid "Could not save the signature."
+msgstr ""
+
+#: src/ui/signdialog.cpp:34
+#, kde-format
+msgid "Store password:"
+msgstr ""
+
+#: src/ui/signdialog.cpp:50
+#, kde-format
+msgid ""
+"Only if your NSS certificate store has a password. GnuPG asks for its "
+"passphrase itself."
+msgstr ""
+
+#: src/ui/signdialog.cpp:53
+#, kde-format
+msgid "I agree to this document"
+msgstr ""
+
+#: src/ui/signdialog.cpp:53
+#, kde-format
+msgid "I am the author of this document"
+msgstr ""
+
+#: src/ui/signdialog.cpp:53
+#, kde-format
+msgid "I have reviewed this document"
+msgstr ""
+
+#: src/ui/signdialog.cpp:56
+#, kde-format
+msgid "Optional, for example a city"
+msgstr ""
+
+#: src/ui/signdialog.cpp:58
+#, kde-format
+msgid "My name"
+msgstr ""
+
+#: src/ui/signdialog.cpp:74
+#, kde-format
+msgid "Choose where the signed copy goes"
+msgstr ""
+
+#: src/ui/signdialog.cpp:76
+#, kde-format
+msgid "Save Signed Copy"
+msgstr ""
+
+#: src/ui/signdialog.cpp:84
+#, kde-format
+msgid "&Sign"
+msgstr ""
+
+#: src/ui/signdialog.cpp:90
+#, kde-format
+msgid "Certificate:"
+msgstr ""
+
+#: src/ui/signdialog.cpp:92
+#, kde-format
+msgid "Reason:"
+msgstr ""
+
+#: src/ui/signdialog.cpp:93
+#, kde-format
+msgid "Location:"
+msgstr ""
+
+#: src/ui/signdialog.cpp:94
+#, kde-format
+msgid "Show in the box:"
+msgstr ""
+
+#: src/ui/signdialog.cpp:96
+#, kde-format
+msgid "Save signed copy as:"
+msgstr ""
+
+#: src/ui/signdialog.cpp:97
+#, kde-format
+msgid ""
+"The signature covers the copy exactly as it is now. Any change to it later "
+"shows as a broken signature."
+msgstr ""
+
+#: src/ui/signdialog.cpp:178
+#, kde-format
+msgid "“%1” already exists. Replace it with the signed copy?"
+msgstr ""
+
+#: src/ui/signdialog.cpp:192
+#, kde-format
+msgid "Create Personal Certificate"
+msgstr ""
+
+#: src/ui/signdialog.cpp:196
+#, kde-format
+msgid "Optional"
+msgstr ""
+
+#: src/ui/signdialog.cpp:197
+#, kde-format
+msgid "Protect it with a passphrase (asked for each time you sign)"
+msgstr ""
+
+#: src/ui/signdialog.cpp:199
+#, kde-format
+msgid ""
+"This makes a certificate for signing on this computer, stored with GnuPG. "
+"Signatures made with it are valid: anyone can see whether a document changed "
+"after you signed it. Other people's PDF readers show your identity as not "
+"verified, unless they choose to trust your certificate. For a verified "
+"identity, get a certificate from a certificate authority and import it."
+msgstr ""
+
+#: src/ui/signdialog.cpp:206
+#, kde-format
+msgid "&Create"
+msgstr ""
+
+#: src/ui/signdialog.cpp:217
+#, kde-format
+msgid "Email:"
+msgstr ""
+
+#: src/ui/signdialog.cpp:218
+#, kde-format
+msgid "Organisation:"
+msgstr ""
+
+#: src/ui/signdialog.cpp:232
+#, kde-format
+msgid "Could not create the certificate: %1"
+msgstr ""
+
+#: src/ui/thumbnailpanel.cpp:77
+#, kde-format
+msgid "Page %1"
+msgstr ""
+
+#: src/ui/undocommands.cpp:40
+#, kde-format
+msgid "Remove"
+msgid_plural "Remove %1 Items"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/ui/undocommands.cpp:60
+#, kde-format
+msgid "Move"
+msgstr ""
+
+#: src/ui/undocommands.cpp:81
+#, kde-format
+msgid "Resize"
+msgstr ""
+
+#: src/ui/undocommands.cpp:101
+#, kde-format
+msgid "Edit Text"
+msgstr ""
+
+#: src/ui/undocommands.cpp:107
+#, kde-format
+msgid "Remove Text"
+msgstr ""
+
+#: src/ui/undocommands.cpp:127
+#, kde-format
+msgid "Change Text Colour"
+msgstr ""
+
+#: src/ui/undocommands.cpp:186
+#, kde-format
+msgid "Bigger Text"
+msgstr ""
+
+#: src/ui/undocommands.cpp:186
+#, kde-format
+msgid "Smaller Text"
+msgstr ""

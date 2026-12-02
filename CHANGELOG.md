@@ -5,6 +5,9 @@
 
 ## Unreleased
 
+- Kachet can be translated: `po/kachet.pot` holds its text, `scripts/extract-messages.sh`
+  refreshes it, and `po/<language>/kachet.po` files are built and installed with the
+  app. The README explains how to contribute one.
 - Arabic copies and searches as typed whatever Arabic font the system has. Before, fonts
   that don't list their joined letter shapes gave readers no text at all.
 

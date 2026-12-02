@@ -2,7 +2,7 @@
 <!-- SPDX-FileCopyrightText: 2026 David Christensen -->
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
 <!DOCTYPE gui SYSTEM "kpartgui.dtd">
-<gui name="kachet" version="6">
+<gui name="kachet" version="7" translationDomain="kachet">
   <MenuBar>
     <Menu name="view">
       <Action name="show_pages"/>

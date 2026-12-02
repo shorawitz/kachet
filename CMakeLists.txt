@@ -35,6 +35,10 @@ if(BUILD_TESTING)
     add_subdirectory(autotests)
 endif()
 
+# Translations: po/<language>/kachet.po, compiled and installed with the app
+# (po/kachet.pot is the template; scripts/extract-messages.sh writes it).
+ki18n_install(po)
+
 install(FILES io.github.shorawitz.Kachet.desktop DESTINATION ${KDE_INSTALL_APPDIR})
 install(FILES io.github.shorawitz.Kachet.metainfo.xml DESTINATION ${KDE_INSTALL_METAINFODIR})
 

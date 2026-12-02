@@ -85,6 +85,13 @@ ecm_add_test(signflowtest.cpp
     LINK_LIBRARIES kachetui PkgConfig::QPDF Qt6::Test
 )
 
+# A translation is loaded, for text in the code and in the menu file.
+ecm_add_test(translationtest.cpp
+    ${CMAKE_SOURCE_DIR}/src/kachet.qrc
+    TEST_NAME translationtest
+    LINK_LIBRARIES kachetui Qt6::Test
+)
+
 # Every test runs off-screen: no window ever opens on the desktop, whoever runs ctest.
 get_property(KACHET_TESTS DIRECTORY PROPERTY TESTS)
 set_tests_properties(${KACHET_TESTS} PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
