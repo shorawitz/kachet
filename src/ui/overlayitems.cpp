@@ -21,7 +21,9 @@
 
 namespace
 {
-// Liberation Sans has the same widths as Helvetica, which the saved PDF uses.
+// The saved PDF uses the built-in Helvetica, which PDF readers on Linux draw with URW's
+// clone: Nimbus Sans, or TeX Gyre Heros where that is what's installed (as in the
+// Flatpak runtime). Liberation Sans has the same widths, but not quite the same shapes.
 QFont editorFont(Overlay::Font font)
 {
     QFont f;
@@ -29,7 +31,7 @@ QFont editorFont(Overlay::Font font)
         // URW's ZapfDingbats clone, which PDF readers on Linux use for the built-in font.
         f.setFamilies({QStringLiteral("D050000L"), QStringLiteral("Dingbats"), QStringLiteral("ZapfDingbats")});
     } else {
-        f.setFamilies({QStringLiteral("Nimbus Sans"), QStringLiteral("Liberation Sans"), QStringLiteral("Arimo"), QStringLiteral("Helvetica"), QStringLiteral("Arial")});
+        f.setFamilies({QStringLiteral("Nimbus Sans"), QStringLiteral("TeX Gyre Heros"), QStringLiteral("Liberation Sans"), QStringLiteral("Arimo"), QStringLiteral("Helvetica"), QStringLiteral("Arial")});
     }
     f.setPixelSize(100);
     f.setHintingPreference(QFont::PreferNoHinting);

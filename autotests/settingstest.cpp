@@ -4,6 +4,7 @@
 #include "kachetsettings.h"
 #include "mainwindow.h"
 #include "pageview.h"
+#include "quietgnupg.h"
 #include "settingsdialog.h"
 #include "signaturelibrary.h"
 
@@ -79,11 +80,21 @@ QString blankPdf(const QTemporaryDir &dir)
 class SettingsTest : public QObject
 {
     Q_OBJECT
+    QTemporaryDir m_home;
+
 private Q_SLOTS:
     void initTestCase()
     {
+        // The settings dialog lists the signing certificates: from a throwaway store,
+        // never the user's.
+        useQuietGnupgHome(m_home.path());
         QStandardPaths::setTestModeEnabled(true);
         KLocalizedString::setApplicationDomain("kachet");
+    }
+
+    void cleanupTestCase()
+    {
+        stopQuietGnupgHome(m_home.path());
     }
 
     void init()

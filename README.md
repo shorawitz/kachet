@@ -80,6 +80,23 @@ cmake -B build -DCMAKE_INSTALL_PREFIX=$HOME/.local   # once
 cmake --install build
 ```
 
+### Flatpak
+
+`io.github.shorawitz.Kachet.yml` builds Kachet as a Flatpak from this source tree, on
+the KDE runtime, with its own Poppler (NSS and GnuPG signing) and qpdf. It needs the KDE
+6.11 SDK and flatpak-builder from Flathub:
+
+```bash
+flatpak install --user flathub org.kde.Sdk//6.11 org.kde.Platform//6.11 org.flatpak.Builder
+flatpak run org.flatpak.Builder --user --install --force-clean flatpak-build io.github.shorawitz.Kachet.yml
+flatpak run io.github.shorawitz.Kachet [file.pdf]
+```
+
+The Flatpak can read and write PDFs anywhere in your home folder, and signs with the
+certificates in `~/.pki/nssdb` and `~/.gnupg`, asking for passphrases through the
+system's GnuPG agent. It keeps its own settings and signature library, in
+`~/.var/app/io.github.shorawitz.Kachet/`.
+
 ## Using it
 
 1. Once: **Insert > Signatures > Draw New Signature…** and sign with the mouse or a pen
@@ -140,7 +157,7 @@ offers to make you a personal certificate. The signed copy opens, checked.
 ### Later
 - Incremental save, which keeps existing digital signatures valid
 - Text outside Latin-1 (needs an embedded font subset)
-- Flatpak and Flathub
+- Kachet on Flathub (the Flatpak builds; see [Flatpak](#flatpak))
 - [Blankett](https://github.com/shorawitz/blankett), a sibling app for making forms:
   adding fields, formats and totals to a PDF
 

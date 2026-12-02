@@ -90,7 +90,7 @@ private Q_SLOTS:
 
     void cleanupTestCase()
     {
-        QProcess::execute(u"gpgconf"_s, {u"--homedir"_s, m_home.path(), u"--kill"_s, u"all"_s});
+        stopQuietGnupgHome(m_home.path());
     }
 
     void signInANewBox()

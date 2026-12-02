@@ -387,7 +387,7 @@ int main(int argc, char **argv)
             w->pageView()->verticalScrollBar()->setValue(330);
             ok &= save(w.get(), out + u"/digital-signature.png"_s);
         }
-        QProcess::execute(u"gpgconf"_s, {u"--homedir"_s, home.path(), u"--kill"_s, u"all"_s});
+        stopQuietGnupgHome(home.path());
     }
     return ok ? 0 : 1;
 }
