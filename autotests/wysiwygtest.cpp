@@ -8,6 +8,7 @@
 #include "overlaywriter.h"
 
 #include <QBuffer>
+#include <QFontDatabase>
 #include <QGraphicsRectItem>
 #include <QGraphicsScene>
 #include <QPainter>
@@ -74,6 +75,8 @@ private Q_SLOTS:
         QFETCH(qreal, size);
         QFETCH(QString, text);
         QFETCH(bool, dingbats);
+        if (QByteArrayView(QTest::currentDataTag()) == "Japanese" && QFontDatabase::families(QFontDatabase::Japanese).isEmpty())
+            QSKIP("no Japanese font installed");
         const int scale = 4; // compare at 288 dpi so a point is 4 pixels
 
         QGraphicsScene scene;
