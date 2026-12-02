@@ -107,7 +107,7 @@ class SignatureBoxItem : public QGraphicsObject
 {
     Q_OBJECT
 public:
-    enum { Type = UserType + 3 };
+    enum { Type = UserType + 4 };
     int type() const override { return Type; }
 
     // `parent` is the page; `box` is in its points.
