@@ -3,7 +3,9 @@
 
 # Changelog
 
-## Unreleased
+## 0.2.1 (2026-12-02)
+
+Arabic in any font, and ready for translations.
 
 - Kachet can be translated: `po/kachet.pot` holds its text, `scripts/extract-messages.sh`
   refreshes it, and `po/<language>/kachet.po` files are built and installed with the

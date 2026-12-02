@@ -12,7 +12,7 @@ Named after the *cachet*, the wax seal pressed onto a document to sign it.
 |---|---|
 | ![A form with its own fields, adding up the total and checking a date](docs/screenshots/fill-in-form.png) | ![A digitally signed copy, checked when it opens](docs/screenshots/digital-signature.png) |
 
-**Status:** 0.2.0. Kachet fills in and signs everyday forms; see the
+**Status:** 0.2.1. Kachet fills in and signs everyday forms; see the
 roadmap for what's next. The screenshots are made from made-up documents with
 `build/bin/kachet-screenshots docs/screenshots`.
 
@@ -162,12 +162,16 @@ offers to make you a personal certificate. The signed copy opens, checked.
       signature field; signed PDFs are checked when opened
 - [x] Print and print preview, drag and drop, settings
 
-### 0.2.0 (this release)
+### 0.2.0
 - [x] Saving keeps the original's bytes and adds changes after them, so digital
       signatures stay valid and a second person can sign
 - [x] Text in any alphabet (including right-to-left and Indic scripts), as real text
       with just the characters used embedded
 - [x] A Flatpak build from the source tree
+
+### 0.2.1 (this release)
+- [x] Arabic copies and searches as typed, whatever Arabic font the system has
+- [x] Ready for translations: a template, built and installed with the app
 
 ### Later
 - Translations into other languages (Kachet is ready for them: see [Translating](#translating))
