@@ -87,3 +87,9 @@ ecm_add_test(signflowtest.cpp
 # Every test runs off-screen: no window ever opens on the desktop, whoever runs ctest.
 get_property(KACHET_TESTS DIRECTORY PROPERTY TESTS)
 set_tests_properties(${KACHET_TESTS} PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+# Not a test: makes the screenshots in docs/screenshots from made-up documents.
+#   build/bin/kachet-screenshots docs/screenshots
+add_executable(kachet-screenshots screenshots.cpp ${CMAKE_SOURCE_DIR}/src/kachet.qrc)
+target_link_libraries(kachet-screenshots kachetui PkgConfig::QPDF Qt6::Test)
+target_compile_definitions(kachet-screenshots PRIVATE KACHET_VERSION="${PROJECT_VERSION}")
