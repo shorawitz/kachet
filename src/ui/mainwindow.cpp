@@ -763,9 +763,12 @@ void MainWindow::showSignatureStatus(const QByteArray &pdf)
     for (const DigitalSigning::Signature &s : signatures) {
         const QString who = s.signer.isEmpty() ? i18n("an unknown signer") : s.signer;
         const QString when = QLocale().toString(s.signedAt, QLocale::ShortFormat);
-        if (!s.valid) {
+        if (s.changed) {
             broken = true;
             lines << i18n("The signature by %1 is broken: the signed document was changed.", who);
+        } else if (!s.valid) {
+            changed = true; // a warning: not known to be bad
+            lines << i18n("The signature by %1 couldn't be checked on this computer.", who);
         } else if (!s.wholeDocument) {
             changed = true;
             lines << i18n("Signed by %1 on %2, but the document was changed after signing.", who, when);

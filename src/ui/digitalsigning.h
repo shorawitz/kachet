@@ -66,7 +66,9 @@ struct Signature {
     int page = -1;
     QString signer;
     QDateTime signedAt;
-    bool valid = false;          // the signed bytes are unchanged
+    bool valid = false;          // checked: the signed bytes are unchanged
+    bool changed = false;        // checked: the signed bytes were changed
+                                 // (neither: it couldn't be checked here)
     bool wholeDocument = false;  // nothing was added to the file after signing
     bool trusted = false;        // the certificate is one this computer trusts
 };
