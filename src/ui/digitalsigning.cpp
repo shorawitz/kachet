@@ -14,6 +14,8 @@
 #include <QTemporaryFile>
 #include <QTextStream>
 
+#include <optional>
+
 #include <poppler-converter.h>
 #include <poppler-form.h>
 #include <poppler-qt6.h>
@@ -27,6 +29,33 @@ namespace
 Poppler::CryptoSignBackend backendOf(Store store)
 {
     return store == Store::NSS ? Poppler::CryptoSignBackend::NSS : Poppler::CryptoSignBackend::GPG;
+}
+
+// gpgsm leaves the top certificate of the chain out of a signature by default, and a
+// personal certificate is its own top: without it, readers that don't have the
+// certificate (Okular, Acrobat, anyone the file is sent to) can't check the signature
+// at all. Asks gpgsm to include every certificate. It's gpgsm's own setting
+// (gpgsm.conf), changed through gpgconf; only signatures get bigger, by about a kilobyte.
+void includeCertificatesInSignatures()
+{
+    const QString gpgconf = QStandardPaths::findExecutable(u"gpgconf"_s);
+    if (gpgconf.isEmpty())
+        return;
+    QProcess list;
+    list.start(gpgconf, {u"--list-options"_s, u"gpgsm"_s});
+    if (!list.waitForFinished(10000))
+        return;
+    for (const QByteArray &line : list.readAllStandardOutput().split('\n')) {
+        // name:flags:level:description:type:alt-type:argname:default:argdef:value
+        const QList<QByteArray> fields = line.split(':');
+        if (fields.value(0) == "include-certs" && fields.value(9) == "-1")
+            return; // already set
+    }
+    QProcess change;
+    change.start(gpgconf, {u"--change-options"_s, u"gpgsm"_s});
+    change.write("include-certs:0:-1\n");
+    change.closeWriteChannel();
+    change.waitForFinished(10000);
 }
 
 // The converter and the form field report results with two enums whose values are in a
@@ -164,6 +193,8 @@ QImage appearance(const QImage &handwritten, const QString &signer, const QDateT
 Result sign(const QByteArray &pdf, const QString &outputPath, const Request &request)
 {
     Result result;
+    if (request.certificate.store == Store::GnuPG)
+        includeCertificatesInSignatures();
     if (!Poppler::setActiveCryptoSignBackend(backendOf(request.certificate.store))) {
         result.error = i18n("This computer can't sign with that kind of certificate.");
         return result;
@@ -259,31 +290,50 @@ Result sign(const QByteArray &pdf, const QString &outputPath, const Request &req
 
 QList<Signature> verify(const QByteArray &pdf)
 {
+    // Each of Poppler's stores knows different certificates (NSS: Firefox's and Okular's;
+    // GnuPG: gpgsm's), so a signature is checked with each, and the best answer kept: one
+    // store may lack the certificate that another has.
     QList<Signature> list;
-    std::unique_ptr<Poppler::Document> doc = Poppler::Document::loadFromData(pdf);
-    if (!doc || doc->isLocked())
-        return list;
-    for (int i = 0; i < doc->numPages(); ++i) {
-        for (const std::unique_ptr<Poppler::FormField> &field : doc->page(i)->formFields()) {
-            if (field->type() != Poppler::FormField::FormSignature)
-                continue;
-            auto *signature = static_cast<Poppler::FormFieldSignature *>(field.get());
-            if (signature->signatureType() == Poppler::FormFieldSignature::UnsignedSignature)
-                continue;
-            const auto options = Poppler::FormFieldSignature::ValidateOptions(Poppler::FormFieldSignature::ValidateVerifyCertificate
-                                                                              | Poppler::FormFieldSignature::ValidateWithoutOCSPRevocationCheck);
-            const auto [info, pending] = signature->validateAsync(options);
-            Signature s;
-            s.field = field->fullyQualifiedName();
-            s.page = i;
-            s.signer = info.signerName();
-            s.signedAt = QDateTime::fromSecsSinceEpoch(info.signingTime());
-            s.valid = info.signatureStatus() == Poppler::SignatureValidationInfo::SignatureValid;
-            s.wholeDocument = info.signsTotalDocument();
-            s.trusted = signature->validateResult() == Poppler::SignatureValidationInfo::CertificateTrusted; // waits for the check
-            list.append(s);
+    const std::optional<Poppler::CryptoSignBackend> active = Poppler::activeCryptoSignBackend();
+    const auto rank = [](const Signature &s) {
+        return (s.valid ? 4 : 0) + (s.trusted ? 2 : 0) + (s.changed ? 1 : 0); // changed: a sure answer
+    };
+    for (const Poppler::CryptoSignBackend backend : Poppler::availableCryptoSignBackends()) {
+        if (!Poppler::setActiveCryptoSignBackend(backend))
+            continue;
+        std::unique_ptr<Poppler::Document> doc = Poppler::Document::loadFromData(pdf);
+        if (!doc || doc->isLocked())
+            break;
+        int n = 0;
+        for (int i = 0; i < doc->numPages(); ++i) {
+            for (const std::unique_ptr<Poppler::FormField> &field : doc->page(i)->formFields()) {
+                if (field->type() != Poppler::FormField::FormSignature)
+                    continue;
+                auto *signature = static_cast<Poppler::FormFieldSignature *>(field.get());
+                if (signature->signatureType() == Poppler::FormFieldSignature::UnsignedSignature)
+                    continue;
+                const auto options = Poppler::FormFieldSignature::ValidateOptions(Poppler::FormFieldSignature::ValidateVerifyCertificate
+                                                                                  | Poppler::FormFieldSignature::ValidateWithoutOCSPRevocationCheck);
+                const auto [info, pending] = signature->validateAsync(options);
+                Signature s;
+                s.field = field->fullyQualifiedName();
+                s.page = i;
+                s.signer = info.signerName();
+                s.signedAt = QDateTime::fromSecsSinceEpoch(info.signingTime());
+                s.valid = info.signatureStatus() == Poppler::SignatureValidationInfo::SignatureValid;
+                s.changed = info.signatureStatus() == Poppler::SignatureValidationInfo::SignatureDigestMismatch;
+                s.wholeDocument = info.signsTotalDocument();
+                s.trusted = s.valid && signature->validateResult() == Poppler::SignatureValidationInfo::CertificateTrusted; // waits for the check
+                if (n >= list.size())
+                    list.append(s);
+                else if (rank(s) > rank(list.at(n)))
+                    list[n] = s;
+                ++n;
+            }
         }
     }
+    if (active)
+        Poppler::setActiveCryptoSignBackend(*active);
     return list;
 }
 

@@ -38,7 +38,9 @@ roadmap for what v1 still needs.
 - **Digital signatures too.** Sign Digitally signs a copy with your certificate, so anyone
   can check it wasn't changed afterwards; the box shows your handwritten signature and
   who signed. Place the box, move or resize it like anything else, then double-click it
-  to sign. Opening a signed PDF shows whether its signatures still hold.
+  to sign. Opening a signed PDF shows whether its signatures still hold. With a
+  GnuPG certificate, Kachet sets gpgsm's `include-certs` to `-1` (through `gpgconf`) so
+  each signature carries its certificate and other readers, such as Okular, can check it.
 - **KDE first.** KXmlGui menus, toolbars and shortcuts, Breeze icons, standard dialogs.
 
 ## How it works

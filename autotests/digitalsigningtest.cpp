@@ -20,6 +20,7 @@
 #include <QTemporaryDir>
 #include <QTest>
 
+#include <poppler-form.h>
 #include <poppler-qt6.h>
 
 using namespace Qt::StringLiterals;
@@ -129,6 +130,63 @@ private Q_SLOTS:
         QVERIFY(ink(page, QRect(80, 675, 90, 15)) > 200);
         QVERIFY(ink(page, QRect(190, 660, 75, 45)) > 20);
         QCOMPARE(ink(page, QRect(300, 400, 200, 100)), 0);
+    }
+
+    void otherReadersCanCheckIt()
+    {
+        // Okular, and Poppler on a fresh start, check with NSS rather than GnuPG. NSS
+        // doesn't have the signer's certificate, so the signature has to carry it.
+        if (!Poppler::availableCryptoSignBackends().contains(Poppler::CryptoSignBackend::NSS))
+            QSKIP("Poppler has no NSS backend");
+        DigitalSigning::Request request;
+        request.certificate = m_cert;
+        request.box = QRectF(72, 655, 198, 58);
+        request.pageSize = QSizeF(612, 792);
+        const QString out = m_out.filePath(u"for-others.pdf"_s);
+        const DigitalSigning::Result r = DigitalSigning::sign(letter(), out, request);
+        QVERIFY2(r.ok, qPrintable(r.error));
+
+        QVERIFY(Poppler::setActiveCryptoSignBackend(Poppler::CryptoSignBackend::NSS));
+        std::unique_ptr<Poppler::Document> doc = Poppler::Document::loadFromData(read(out));
+        Poppler::FormFieldSignature *signature = nullptr;
+        std::vector<std::unique_ptr<Poppler::FormField>> fields = doc->page(0)->formFields();
+        for (const std::unique_ptr<Poppler::FormField> &f : fields)
+            if (f->type() == Poppler::FormField::FormSignature)
+                signature = static_cast<Poppler::FormFieldSignature *>(f.get());
+        QVERIFY(signature);
+        const auto [info, pending] = signature->validateAsync(Poppler::FormFieldSignature::ValidateWithoutOCSPRevocationCheck);
+        QCOMPARE(info.signatureStatus(), Poppler::SignatureValidationInfo::SignatureValid);
+        QVERIFY2(info.signerName().contains(u"Kachet Test Signer"_s), qPrintable(info.signerName()));
+
+        // Signing told gpgsm to include the certificate (its own setting, through gpgconf).
+        QProcess gpgconf;
+        gpgconf.start(u"gpgconf"_s, {u"--list-options"_s, u"gpgsm"_s});
+        QVERIFY(gpgconf.waitForFinished());
+        QVERIFY(gpgconf.readAllStandardOutput().contains("\ninclude-certs:"));
+        QFile conf(m_home.filePath(u"gpgsm.conf"_s));
+        QVERIFY(conf.open(QIODevice::ReadOnly));
+        QVERIFY(conf.readAll().contains("include-certs -1"));
+
+        // And Kachet says so whichever backend happens to be active.
+        const QList<DigitalSigning::Signature> found = DigitalSigning::verify(read(out));
+        QCOMPARE(found.size(), 1);
+        QVERIFY(found.at(0).valid);
+        QVERIFY(!found.at(0).changed);
+        QCOMPARE(Poppler::activeCryptoSignBackend(), std::optional(Poppler::CryptoSignBackend::NSS)); // left as it was
+
+        // A signature that can't be read is "couldn't be checked", not "changed".
+        QByteArray damaged = read(out);
+        const qsizetype contents = damaged.lastIndexOf("/Contents <");
+        QVERIFY(contents > 0);
+        qsizetype end = damaged.indexOf('>', contents + 11); // the signature value is last, then zero padding
+        while (damaged.at(end - 1) == '0')
+            --end;
+        for (qsizetype i = end - 60; i < end - 20; ++i)
+            damaged[i] = damaged.at(i) == 'f' ? 'e' : 'f'; // in the signature itself, outside the signed bytes
+        const QList<DigitalSigning::Signature> unreadable = DigitalSigning::verify(damaged);
+        QCOMPARE(unreadable.size(), 1);
+        QVERIFY(!unreadable.at(0).valid);
+        QVERIFY(!unreadable.at(0).changed);
     }
 
     void signAnEmptySignatureField()
