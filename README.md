@@ -20,7 +20,9 @@ roadmap for what's next. The screenshots are made from made-up documents with
 
 - **The page stays the page.** Kachet never turns a page into a picture. The text you
   type is saved as real text in Helvetica, one of the fonts built into every PDF reader,
-  so no font goes into the file. It stays sharp, searchable and copyable.
+  so no font goes into the file. It stays sharp, searchable and copyable. Other alphabets
+  (Polish, Greek, Cyrillic, Chinese and so on) are saved as real text too, with just the
+  characters used embedded: a few kilobytes for a name or an address.
 - **A signature costs kilobytes, once.** A signature is cleaned up when you add it
   (transparent paper, trimmed, size capped) and stored in the PDF once, however many
   times you place it. A 2-page form with a signature placed three times and a typed name
@@ -61,7 +63,7 @@ roadmap for what's next. The screenshots are made from made-up documents with
 | Piece | Library | Job |
 |---|---|---|
 | `src/ui/pageview` | Poppler-Qt6 | Draws the pages; the overlays are items on top, positioned in PDF points |
-| `src/core/overlaywriter` | qpdf | Adds one content stream per page with the text (`Tj`, Helvetica) and images (`Do`), wrapped in `q…Q`, and records what it added under `/KachetOverlays` in the catalog |
+| `src/core/overlaywriter` | qpdf, QPdfWriter | Adds one content stream per page with the text (`Tj`, Helvetica) and images (`Do`). Text Helvetica's built-in encoding can't show is drawn by Qt's PDF writer with the editor's own layout (`src/core/overlaytext`), which embeds just the characters used, and placed as a Form XObject (`Do`); boxes share their fonts, wrapped in `q…Q`, and records what it added under `/KachetOverlays` in the catalog |
 | `src/core/incrementalsave` | qpdf | Saves as an incremental update: the original's bytes, then only the objects that changed or are new, with an index of the same kind as the original's (xref table or stream). Encrypted or damaged files are rewritten with object streams instead. Reopening a Kachet copy cuts it back to the original's bytes |
 | `src/core/overlayreader` | qpdf | Opens a saved copy: checks the record still matches the pages, takes Kachet's streams back out, and returns the blank pages plus the overlays |
 | `src/core/pagegeometry` | — | Maps a box on the page as shown to the page's own coordinates (`/Rotate`, CropBox) |
@@ -162,9 +164,9 @@ offers to make you a personal certificate. The signed copy opens, checked.
 ### Next
 - [x] Incremental save: the original's bytes are kept and changes go after them, so
       digital signatures stay valid and a second person can sign
+- [x] Text in any alphabet, as real text with just the characters used embedded
 
 ### Later
-- Text outside Latin-1 (needs an embedded font subset)
 - [Blankett](https://github.com/shorawitz/blankett), a sibling app for making forms:
   adding fields, formats and totals to a PDF
 

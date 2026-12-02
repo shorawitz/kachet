@@ -5,6 +5,9 @@
 
 ## Unreleased
 
+- Text in any alphabet: Polish, Greek, Cyrillic, Chinese and so on are saved as real,
+  searchable text, with just the characters used embedded, instead of turning into “?”.
+  Latin-1 text is saved in the built-in Helvetica as before.
 - Saving keeps the original file's bytes exactly and adds your changes after them (a PDF
   incremental update). Filling in, adding to or signing a PDF that's already signed no
   longer breaks its signatures, so a second person can sign after the first. Encrypted

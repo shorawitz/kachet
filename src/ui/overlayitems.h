@@ -55,9 +55,6 @@ protected:
     QVariant itemChange(GraphicsItemChange change, const QVariant &value) override;
 
 private:
-    // The font is laid out at 100 px and the item scaled, so any point size (10.5, 11.25...)
-    // shows exactly; QFont pixel sizes are whole numbers.
-    static constexpr qreal BaseSize = 100.0;
     qreal m_fontSize;
     Overlay::Font m_pdfFont;
     Content m_beforeEdit;

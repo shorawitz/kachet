@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "overlayitems.h"
+#include "overlaytext.h"
 
 #include <algorithm>
 #include <utility>
@@ -21,23 +22,6 @@
 
 namespace
 {
-// The saved PDF uses the built-in Helvetica, which PDF readers on Linux draw with URW's
-// clone: Nimbus Sans, or TeX Gyre Heros where that is what's installed (as in the
-// Flatpak runtime). Liberation Sans has the same widths, but not quite the same shapes.
-QFont editorFont(Overlay::Font font)
-{
-    QFont f;
-    if (font == Overlay::Font::ZapfDingbats) {
-        // URW's ZapfDingbats clone, which PDF readers on Linux use for the built-in font.
-        f.setFamilies({QStringLiteral("D050000L"), QStringLiteral("Dingbats"), QStringLiteral("ZapfDingbats")});
-    } else {
-        f.setFamilies({QStringLiteral("Nimbus Sans"), QStringLiteral("TeX Gyre Heros"), QStringLiteral("Liberation Sans"), QStringLiteral("Arimo"), QStringLiteral("Helvetica"), QStringLiteral("Arial")});
-    }
-    f.setPixelSize(100);
-    f.setHintingPreference(QFont::PreferNoHinting);
-    f.setKerning(false); // the PDF text isn't kerned either
-    return f;
-}
 
 void drawSelection(QPainter *painter, const QRectF &rect, qreal scale)
 {
@@ -54,11 +38,11 @@ TextOverlayItem::TextOverlayItem(qreal fontSize, Overlay::Font font, QGraphicsIt
     , m_fontSize(fontSize)
     , m_pdfFont(font)
 {
-    setFont(editorFont(font));
+    setFont(OverlayText::font(font));
     document()->setDocumentMargin(0);
     setDefaultTextColor(Qt::black);
     setFlags(ItemIsMovable | ItemIsSelectable | ItemIsFocusable | ItemSendsGeometryChanges);
-    setScale(m_fontSize / BaseSize);
+    setScale(m_fontSize / OverlayText::BaseSize);
     // Four-way arrow: the box can be dragged. While typing, an I-beam instead.
     setCursor(Qt::SizeAllCursor);
     setAcceptHoverEvents(true);
@@ -68,7 +52,7 @@ TextOverlayItem::TextOverlayItem(qreal fontSize, Overlay::Font font, QGraphicsIt
 void TextOverlayItem::setFontSize(qreal size)
 {
     m_fontSize = qBound(4.0, size, 72.0);
-    setScale(m_fontSize / BaseSize);
+    setScale(m_fontSize / OverlayText::BaseSize);
     Q_EMIT changed();
 }
 
@@ -140,8 +124,8 @@ Overlay TextOverlayItem::toOverlay(int page) const
     o.text = toPlainText();
     o.font = m_pdfFont;
     o.fontSize = m_fontSize;
-    o.ascent = fm.ascent() / BaseSize;
-    o.lineHeight = fm.height() / BaseSize;
+    o.ascent = fm.ascent() / OverlayText::BaseSize;
+    o.lineHeight = fm.height() / OverlayText::BaseSize;
     o.color = defaultTextColor();
     o.spans = content().spans;
     return o;

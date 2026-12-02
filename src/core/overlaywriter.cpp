@@ -4,21 +4,27 @@
 #include "overlaywriter.h"
 
 #include "incrementalsave.h"
+#include "overlaytext.h"
 #include "pagegeometry.h"
 #include "qpdfbytes.h"
 
+#include <QBuffer>
 #include <QCryptographicHash>
 #include <QHash>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QMap>
+#include <QPainter>
+#include <QPdfWriter>
+#include <QRegularExpression>
 
 #include <qpdf/QPDF.hh>
 #include <qpdf/QPDFPageDocumentHelper.hh>
 #include <qpdf/QPDFPageObjectHelper.hh>
 
 #include <exception>
+#include <memory>
 #include <map>
 
 using namespace Qt::StringLiterals;
@@ -158,6 +164,130 @@ const QHash<char16_t, char> &dingbatMarks()
     };
     return marks;
 }
+// Text Helvetica's built-in encoding can't show: anything past Latin-1 and WinAnsi's
+// few extras (Polish, Greek, Cyrillic, Chinese...).
+bool needsDrawing(const Overlay &o)
+{
+    if (o.kind != Overlay::Kind::Text || o.font != Overlay::Font::Helvetica)
+        return false;
+    QString unsupported;
+    for (const QString &line : o.text.split(QLatin1Char('\n')))
+        OverlayWriter::encodeWinAnsi(line, &unsupported);
+    return !unsupported.isEmpty();
+}
+
+// Room around a drawn text box, so nothing that reaches past the box (an accent, an
+// italic overhang) is cut off, and so rounding the page to whole points can't either.
+qreal paddingOf(const Overlay &o)
+{
+    return o.fontSize;
+}
+
+// What a glyph Qt embedded stands for, as text a reader searches and copies. A font often
+// gives one glyph to several characters, and Qt names the first: the tab for the space,
+// a Kangxi radical (U+2F47 ⽇) or compatibility ideograph for the everyday character
+// (U+65E5 日). Those are put back to what was typed.
+QString everydayCharacters(const QString &meant)
+{
+    QString out;
+    for (const QChar c : meant) {
+        const char16_t u = c.unicode();
+        if (u == u'\t')
+            out += u' ';
+        else if ((u >= 0x2E80 && u <= 0x2FDF) || (u >= 0xF900 && u <= 0xFAFF))
+            out += QString(c).normalized(QString::NormalizationForm_KC);
+        else
+            out += c;
+    }
+    return out;
+}
+
+QByteArray utf16Hex(const QString &text)
+{
+    QByteArray out;
+    for (const QChar c : text)
+        out += QByteArray::number(c.unicode(), 16).rightJustified(4, '0').toUpper();
+    return out;
+}
+
+// Rewrites the targets in a ToUnicode CMap's bfchar and bfrange sections.
+QByteArray fixCMap(const QByteArray &cmap)
+{
+    static const QRegularExpression token(QStringLiteral("<([0-9A-Fa-f]*)>|\\[|\\]|beginbfchar|endbfchar|beginbfrange|endbfrange"));
+    const QString text = QString::fromLatin1(cmap);
+    QString out;
+    qsizetype last = 0;
+    enum { None, Char, Range } section = None;
+    int position = 0; // of the hex string within its entry
+    bool inArray = false;
+    for (auto it = token.globalMatch(text); it.hasNext();) {
+        const QRegularExpressionMatch m = it.next();
+        const QString t = m.captured(0);
+        out += text.mid(last, m.capturedStart() - last);
+        last = m.capturedEnd();
+        QString replacement = t;
+        if (t == u"beginbfchar"_s) {
+            section = Char;
+            position = 0;
+        } else if (t == u"beginbfrange"_s) {
+            section = Range;
+            position = 0;
+        } else if (t.startsWith(u"end"_s)) {
+            section = None;
+        } else if (t == u"["_s) {
+            inArray = true;
+        } else if (t == u"]"_s) {
+            inArray = false;
+            position = 0;
+        } else if (section != None) {
+            // bfchar: <code> <text>. bfrange: <first> <last> <text> or [<text> ...].
+            const bool target = inArray || (section == Char && position == 1) || (section == Range && position == 2);
+            if (target) {
+                const QString hex = m.captured(1);
+                QString meant;
+                for (qsizetype i = 0; i + 4 <= hex.size(); i += 4)
+                    meant += QChar(char16_t(hex.mid(i, 4).toUShort(nullptr, 16)));
+                replacement = u'<' + QString::fromLatin1(utf16Hex(everydayCharacters(meant))) + u'>';
+            }
+            if (!inArray)
+                position = (position + 1) % (section == Char ? 2 : 3);
+        }
+        out += replacement;
+    }
+    out += text.mid(last);
+    return out.toLatin1();
+}
+
+// Such text boxes drawn by Qt's PDF writer, one page each, with the editor's own layout
+// and fonts: Qt embeds just the characters used, as real text, and fonts are shared
+// between the pages.
+QByteArray drawText(const QList<const Overlay *> &boxes)
+{
+    QByteArray bytes;
+    QBuffer buffer(&bytes);
+    buffer.open(QIODevice::WriteOnly);
+    QPdfWriter writer(&buffer);
+    writer.setResolution(72);
+    writer.setPageMargins(QMarginsF(0, 0, 0, 0));
+    auto pageFor = [](const Overlay *o) {
+        const qreal pad = paddingOf(*o);
+        return QPageSize(QSizeF(o->rect.width() + 2 * pad, o->rect.height() + 2 * pad), QPageSize::Point, QString(), QPageSize::ExactMatch);
+    };
+    writer.setPageSize(pageFor(boxes.first()));
+    QPainter painter(&writer);
+    for (qsizetype i = 0; i < boxes.size(); ++i) {
+        if (i > 0) {
+            writer.setPageSize(pageFor(boxes.at(i)));
+            writer.newPage();
+        }
+        painter.save();
+        painter.translate(paddingOf(*boxes.at(i)), paddingOf(*boxes.at(i)));
+        OverlayText::draw(&painter, *boxes.at(i));
+        painter.restore();
+    }
+    painter.end();
+    return bytes;
+}
 } // namespace
 
 QByteArray OverlayWriter::encodeWinAnsi(const QString &text, QString *unsupported)
@@ -235,6 +365,34 @@ OverlayWriter::Result OverlayWriter::write(const QByteArray &originalPdf, const 
             byPage[o.page].append(&o);
         }
 
+        // Text boxes Helvetica can't show, drawn once for the whole document. The drawing
+        // stays open until the file is written: its objects are copied from it then.
+        QList<const Overlay *> toDraw;
+        for (const Overlay &o : overlays)
+            if (needsDrawing(o))
+                toDraw.append(&o);
+        QByteArray drawnBytes;
+        auto drawn = std::make_unique<QPDF>();
+        std::vector<QPDFPageObjectHelper> drawnPages;
+        if (!toDraw.isEmpty()) {
+            drawnBytes = drawText(toDraw);
+            drawn->setSuppressWarnings(true);
+            drawn->processMemoryFile("drawn text", drawnBytes.constData(), size_t(drawnBytes.size()));
+            for (QPDFObjectHandle &object : drawn->getAllObjects()) {
+                QPDFObjectHandle map = object.isDictionary() ? object.getKey("/ToUnicode") : QPDFObjectHandle();
+                if (map.isInitialized() && map.isStream()) {
+                    const std::shared_ptr<Buffer> data = map.getStreamData(qpdf_dl_generalized);
+                    const QByteArray fixed = fixCMap(QByteArray(reinterpret_cast<const char *>(data->getBuffer()), qsizetype(data->getSize())));
+                    map.replaceStreamData(qpdfString(fixed), QPDFObjectHandle::newNull(), QPDFObjectHandle::newNull());
+                }
+            }
+            drawnPages = QPDFPageDocumentHelper(*drawn).getAllPages();
+            if (drawnPages.size() != size_t(toDraw.size())) {
+                result.error = QStringLiteral("Could not draw the text.");
+                return result;
+            }
+        }
+
         // Shared by every page: one object per font used, one per distinct image.
         QPDFObjectHandle fonts[2];
         QHash<QByteArray, QPDFObjectHandle> images;
@@ -283,65 +441,78 @@ OverlayWriter::Result OverlayWriter::write(const QByteArray &originalPdf, const 
                 } else {
                     if (o->text.isEmpty())
                         continue;
-                    const bool dingbats = o->font == Overlay::Font::ZapfDingbats;
-                    QPDFObjectHandle &font = fonts[dingbats ? 1 : 0];
-                    if (!font.isInitialized()) {
-                        std::map<std::string, QPDFObjectHandle> dict = {
-                            {"/Type", QPDFObjectHandle::newName("/Font")},
-                            {"/Subtype", QPDFObjectHandle::newName("/Type1")},
-                            {"/BaseFont", QPDFObjectHandle::newName(dingbats ? "/ZapfDingbats" : "/Helvetica")},
-                        };
-                        // ZapfDingbats has its own built-in encoding; giving it one would break it.
-                        if (!dingbats)
-                            dict["/Encoding"] = QPDFObjectHandle::newName("/WinAnsiEncoding");
-                        font = pdf.makeIndirectObject(QPDFObjectHandle::newDictionary(dict));
-                    }
-                    std::string &name = namesOnPage[dingbats ? "dingbats" : "font"];
-                    if (name.empty()) {
-                        name = res.getUniqueResourceName("/KcF", suffix);
-                        subDictionary(res, "/Font").replaceKey(name, font);
-                    }
-                    const qreal size = o->fontSize;
-                    content += "q " + m + " cm BT " + QByteArray::fromStdString(name) + ' ' + num(size) + " Tf " + num(size * o->lineHeight) + " TL ";
-                    auto rg = [](const QColor &c) { return num(c.redF()) + ' ' + num(c.greenF()) + ' ' + num(c.blueF()) + " rg"; };
-                    auto colorAt = [o](int index) {
-                        for (const ColorSpan &span : o->spans)
-                            if (index >= span.start && index < span.start + span.length)
-                                return span.color;
-                        return o->color;
-                    };
-                    content += rg(o->color) + ' ';
-                    content += "0 " + num(o->rect.height() - size * o->ascent) + " Td";
-                    // Each line in runs of one colour; the colour only changes between runs.
-                    QColor current = o->color;
-                    int offset = 0;
-                    const QStringList lines = o->text.split(QLatin1Char('\n'));
-                    for (qsizetype i = 0; i < lines.size(); ++i) {
-                        const QString &line = lines.at(i);
-                        if (i > 0)
-                            content += " T*";
-                        if (line.isEmpty())
-                            content += " <> Tj";
-                        for (qsizetype pos = 0; pos < line.size();) {
-                            const QColor color = colorAt(offset + int(pos));
-                            qsizetype end = pos + 1;
-                            while (end < line.size() && colorAt(offset + int(end)) == color)
-                                ++end;
-                            if (color != current) {
-                                content += ' ' + rg(color);
-                                current = color;
-                            }
-                            const QString run = line.mid(pos, end - pos);
-                            const QByteArray encoded = dingbats ? encodeDingbats(run, &result.unsupportedCharacters) : encodeWinAnsi(run, &result.unsupportedCharacters);
-                            content += " <" + encoded.toHex() + "> Tj";
-                            pos = end;
+                    if (const qsizetype d = toDraw.indexOf(o); d >= 0) {
+                        // Drawn: placed like an image, its top left where the box's is.
+                        QPDFPageObjectHelper &drawing = drawnPages[size_t(d)];
+                        const QPDFObjectHandle form = pdf.copyForeignObject(drawing.getFormXObjectForPage());
+                        const std::string name = res.getUniqueResourceName("/KcTx", suffix);
+                        subDictionary(res, "/XObject").replaceKey(name, form);
+                        namesOnPage["text " + QByteArray::number(d)] = name;
+                        const qreal pad = paddingOf(*o);
+                        const qreal drawnHeight = drawing.getMediaBox().getArrayAsRectangle().ury;
+                        content += "q " + m + " cm 1 0 0 1 " + num(-pad) + ' ' + num(o->rect.height() - drawnHeight + pad) + " cm "
+                            + QByteArray::fromStdString(name) + " Do Q\n";
+                    } else {
+                        const bool dingbats = o->font == Overlay::Font::ZapfDingbats;
+                        QPDFObjectHandle &font = fonts[dingbats ? 1 : 0];
+                        if (!font.isInitialized()) {
+                            std::map<std::string, QPDFObjectHandle> dict = {
+                                {"/Type", QPDFObjectHandle::newName("/Font")},
+                                {"/Subtype", QPDFObjectHandle::newName("/Type1")},
+                                {"/BaseFont", QPDFObjectHandle::newName(dingbats ? "/ZapfDingbats" : "/Helvetica")},
+                            };
+                            // ZapfDingbats has its own built-in encoding; giving it one would break it.
+                            if (!dingbats)
+                                dict["/Encoding"] = QPDFObjectHandle::newName("/WinAnsiEncoding");
+                            font = pdf.makeIndirectObject(QPDFObjectHandle::newDictionary(dict));
                         }
-                        offset += int(line.size()) + 1;
+                        std::string &name = namesOnPage[dingbats ? "dingbats" : "font"];
+                        if (name.empty()) {
+                            name = res.getUniqueResourceName("/KcF", suffix);
+                            subDictionary(res, "/Font").replaceKey(name, font);
+                        }
+                        const qreal size = o->fontSize;
+                        content += "q " + m + " cm BT " + QByteArray::fromStdString(name) + ' ' + num(size) + " Tf " + num(size * o->lineHeight) + " TL ";
+                        auto rg = [](const QColor &c) { return num(c.redF()) + ' ' + num(c.greenF()) + ' ' + num(c.blueF()) + " rg"; };
+                        auto colorAt = [o](int index) {
+                            for (const ColorSpan &span : o->spans)
+                                if (index >= span.start && index < span.start + span.length)
+                                    return span.color;
+                            return o->color;
+                        };
+                        content += rg(o->color) + ' ';
+                        content += "0 " + num(o->rect.height() - size * o->ascent) + " Td";
+                        // Each line in runs of one colour; the colour only changes between runs.
+                        QColor current = o->color;
+                        int offset = 0;
+                        const QStringList lines = o->text.split(QLatin1Char('\n'));
+                        for (qsizetype i = 0; i < lines.size(); ++i) {
+                            const QString &line = lines.at(i);
+                            if (i > 0)
+                                content += " T*";
+                            if (line.isEmpty())
+                                content += " <> Tj";
+                            for (qsizetype pos = 0; pos < line.size();) {
+                                const QColor color = colorAt(offset + int(pos));
+                                qsizetype end = pos + 1;
+                                while (end < line.size() && colorAt(offset + int(end)) == color)
+                                    ++end;
+                                if (color != current) {
+                                    content += ' ' + rg(color);
+                                    current = color;
+                                }
+                                const QString run = line.mid(pos, end - pos);
+                                const QByteArray encoded = dingbats ? encodeDingbats(run, &result.unsupportedCharacters) : encodeWinAnsi(run, &result.unsupportedCharacters);
+                                content += " <" + encoded.toHex() + "> Tj";
+                                pos = end;
+                            }
+                            offset += int(line.size()) + 1;
+                        }
+                        content += " ET Q\n";
                     }
-                    content += " ET Q\n";
                     entry.insert(u"kind"_s, u"text"_s);
                     entry.insert(u"text"_s, o->text);
-                    entry.insert(u"font"_s, dingbats ? u"ZapfDingbats"_s : u"Helvetica"_s);
+                    entry.insert(u"font"_s, o->font == Overlay::Font::ZapfDingbats ? u"ZapfDingbats"_s : u"Helvetica"_s);
                     entry.insert(u"fontSize"_s, o->fontSize);
                     entry.insert(u"ascent"_s, o->ascent);
                     entry.insert(u"lineHeight"_s, o->lineHeight);

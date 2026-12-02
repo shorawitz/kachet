@@ -24,7 +24,8 @@ public:
         // Saved as an update after the original's bytes. False when the original couldn't
         // be added to (encrypted or damaged) and was rewritten, which breaks signatures.
         bool incremental = false;
-        // Characters Helvetica's built-in encoding can't show; they were written as '?'.
+        // Characters a check mark's or cross's font can't show; they were written as '?'.
+        // (Typed text in any alphabet is drawn with its characters embedded.)
         QString unsupportedCharacters;
     };
 
