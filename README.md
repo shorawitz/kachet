@@ -157,7 +157,6 @@ offers to make you a personal certificate. The signed copy opens, checked.
 ### Later
 - Incremental save, which keeps existing digital signatures valid
 - Text outside Latin-1 (needs an embedded font subset)
-- Kachet on Flathub (the Flatpak builds; see [Flatpak](#flatpak))
 - [Blankett](https://github.com/shorawitz/blankett), a sibling app for making forms:
   adding fields, formats and totals to a PDF
 
