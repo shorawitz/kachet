@@ -3,6 +3,11 @@
 
 # Changelog
 
+## Unreleased
+
+- Arabic copies and searches as typed whatever Arabic font the system has. Before, fonts
+  that don't list their joined letter shapes gave readers no text at all.
+
 ## 0.2.0 (2026-12-02)
 
 Signed PDFs stay signed, and text in any alphabet.

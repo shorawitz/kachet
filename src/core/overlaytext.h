@@ -6,6 +6,10 @@
 #include "overlay.h"
 
 #include <QFont>
+#include <QHash>
+#include <QList>
+#include <QRawFont>
+#include <QString>
 
 class QPainter;
 
@@ -24,6 +28,32 @@ inline constexpr qreal BaseSize = 100.0;
 // Characters none of these have come from whatever font the system offers for them.
 QFont font(Overlay::Font font);
 
+// The glyphs drawn, font by font (by PostScript name), in the order each was first
+// drawn: Qt's PDF writer numbers a font's glyphs in that order. Names() then works out
+// which characters each one stands for.
+struct Glyphs {
+    struct Glyph {
+        quint32 index = 0;
+        QString characters; // empty when nothing could be worked out
+    };
+    struct Font {
+        QRawFont raw;
+        QString text; // the text drawn in it, for working out its glyphs
+        QList<Glyph> glyphs;
+    };
+    QHash<QString, Font> byFont;
+
+    // Fills in Glyph::characters by shaping each character in the font on its own and in
+    // its joined forms (and each neighbouring pair, for ligatures): whatever single glyph
+    // that gives is that character's. Qt's own report of where each glyph came from isn't
+    // reliable for right-to-left text.
+    void name();
+};
+
 // Draws the text box with its top left at (0, 0), in points, as the editor shows it.
-void draw(QPainter *painter, const Overlay &overlay);
+// `glyphs`, if given, collects what was drawn (across calls, in drawing order).
+void draw(QPainter *painter, const Overlay &overlay, Glyphs *glyphs = nullptr);
+
+// A font's PostScript name, from its 'name' table: how PDF files name it.
+QString postScriptName(const QRawFont &font);
 }
