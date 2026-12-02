@@ -20,6 +20,7 @@
 #include <QApplication>
 #include <QComboBox>
 #include <QFile>
+#include <QGraphicsScene>
 #include <QLineEdit>
 #include <QPainter>
 #include <QPdfWriter>
@@ -30,6 +31,7 @@
 #include <QTemporaryDir>
 #include <QTest>
 #include <QTimer>
+#include <QUndoStack>
 
 #include <poppler-form.h>
 #include <poppler-qt6.h>
@@ -124,20 +126,88 @@ private Q_SLOTS:
         QSignalSpy chosen(&view, &PageView::signatureBoxChosen);
         view.armSignatureBox();
         QTest::mouseClick(view.viewport(), Qt::LeftButton, {}, at(&view, 600, 780)); // near the bottom right corner
-        QCOMPARE(chosen.size(), 1);
-        const QRectF box = chosen.at(0).at(1).toRectF();
+        QCOMPARE(chosen.size(), 0); // placed, not signed yet
+        QVERIFY(view.signatureBox());
+        const QRectF box = view.signatureBox()->box();
         QCOMPARE(box.size(), PageView::standardSignatureBox());
         QVERIFY(box.right() <= 612 && box.bottom() <= 792); // kept on the page
 
-        // A drag gives the box dragged.
+        // A drag gives the box dragged, in place of the first.
         view.armSignatureBox();
         QTest::mousePress(view.viewport(), Qt::LeftButton, {}, at(&view, 100, 600));
         QTest::mouseMove(view.viewport(), at(&view, 200, 630));
         QTest::mouseMove(view.viewport(), at(&view, 320, 660));
         QTest::mouseRelease(view.viewport(), Qt::LeftButton, {}, at(&view, 320, 660));
-        QCOMPARE(chosen.size(), 2);
-        const QRectF dragged = chosen.at(1).at(1).toRectF();
+        QCOMPARE(chosen.size(), 0);
+        const QList<QGraphicsItem *> items = view.scene()->items();
+        QCOMPARE(std::count_if(items.cbegin(), items.cend(), [](QGraphicsItem *i) { return i->type() == SignatureBoxItem::Type; }), 1);
+        const QRectF dragged = view.signatureBox()->box();
         QVERIFY(qAbs(dragged.left() - 100) < 1 && qAbs(dragged.top() - 600) < 1 && qAbs(dragged.width() - 220) < 1 && qAbs(dragged.height() - 60) < 1);
+        QVERIFY(view.overlays().isEmpty()); // a guide, not something saved
+    }
+
+    void theBoxMovesResizesAndSignsOnDoubleClick()
+    {
+        QTemporaryDir dir;
+        PageView view;
+        view.resize(800, 900);
+        view.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&view));
+        QString error;
+        QVERIFY(view.load(read(letter(dir)), &error));
+        view.setZoom(1.0);
+        QSignalSpy chosen(&view, &PageView::signatureBoxChosen);
+        view.placeSignatureBox(0, QRectF(100, 600, 200, 60));
+        const int undoSteps = view.undoStack()->count();
+
+        // Dragged from the middle: it moves.
+        QTest::mousePress(view.viewport(), Qt::LeftButton, {}, at(&view, 200, 630));
+        QTest::mouseMove(view.viewport(), at(&view, 230, 610));
+        QTest::mouseMove(view.viewport(), at(&view, 250, 590));
+        QTest::mouseRelease(view.viewport(), Qt::LeftButton, {}, at(&view, 250, 590));
+        QRectF box = view.signatureBox()->box();
+        QVERIFY2(qAbs(box.left() - 150) < 1 && qAbs(box.top() - 560) < 1, qPrintable(u"%1,%2"_s.arg(box.left()).arg(box.top())));
+
+        // Dragged by the corner: it resizes, to any shape.
+        const QPointF corner = box.bottomRight() - QPointF(2, 2);
+        QTest::mousePress(view.viewport(), Qt::LeftButton, {}, at(&view, corner.x(), corner.y()));
+        QTest::mouseMove(view.viewport(), at(&view, corner.x() + 20, corner.y() + 10));
+        QTest::mouseMove(view.viewport(), at(&view, corner.x() + 40, corner.y() + 30));
+        QTest::mouseRelease(view.viewport(), Qt::LeftButton, {}, at(&view, corner.x() + 40, corner.y() + 30));
+        box = view.signatureBox()->box();
+        QCOMPARE(box.topLeft(), QPointF(150, 560));
+        QVERIFY2(qAbs(box.width() - 240) < 1 && qAbs(box.height() - 90) < 1, qPrintable(u"%1x%2"_s.arg(box.width()).arg(box.height())));
+
+        // Never off the page.
+        view.signatureBox()->setPos(900, 900);
+        QVERIFY(view.signatureBox()->box().right() <= 612 && view.signatureBox()->box().bottom() <= 792);
+        view.signatureBox()->setPos(150, 560);
+        QCOMPARE(view.undoStack()->count(), undoSteps); // nothing to undo: it isn't part of the document
+
+        // A double-click signs there; the box stays until the signed copy opens.
+        QTest::mouseDClick(view.viewport(), Qt::LeftButton, {}, at(&view, 200, 600));
+        QTest::mouseRelease(view.viewport(), Qt::LeftButton, {}, at(&view, 200, 600)); // as a real double-click ends
+        QTRY_COMPARE(chosen.size(), 1);
+        QCOMPARE(chosen.at(0).at(0).toInt(), 0);
+        QCOMPARE(chosen.at(0).at(1).toRectF(), view.signatureBox()->box());
+
+        // After clicking elsewhere it still moves, and Delete still takes it away.
+        QTest::mouseClick(view.viewport(), Qt::LeftButton, {}, at(&view, 400, 200));
+        QVERIFY(!view.signatureBox()->isSelected());
+        QTest::mousePress(view.viewport(), Qt::LeftButton, {}, at(&view, 200, 600));
+        QTest::mouseMove(view.viewport(), at(&view, 210, 600));
+        QTest::mouseMove(view.viewport(), at(&view, 220, 600));
+        QTest::mouseRelease(view.viewport(), Qt::LeftButton, {}, at(&view, 220, 600));
+        QVERIFY2(qAbs(view.signatureBox()->box().left() - 170) < 1, qPrintable(QString::number(view.signatureBox()->box().left())));
+        QVERIFY(view.signatureBox()->isSelected());
+        view.signatureBox()->setPos(150, 560);
+
+        // Enter does too; Delete takes it away.
+        view.signatureBox()->setSelected(true);
+        QTest::keyClick(view.viewport(), Qt::Key_Return);
+        QCOMPARE(chosen.size(), 2);
+        QTest::keyClick(view.viewport(), Qt::Key_Delete);
+        QVERIFY(!view.signatureBox());
     }
 
     void signInABoxAndOpenTheSignedCopy()
@@ -163,6 +233,10 @@ private Q_SLOTS:
         QTest::mouseMove(view->viewport(), at(view, 200, 680));
         QTest::mouseMove(view->viewport(), at(view, 270, 708));
         QTest::mouseRelease(view->viewport(), Qt::LeftButton, {}, at(view, 270, 708));
+        QVERIFY2(!QFile::exists(out), "placing the box shouldn't sign yet");
+        QTest::mouseDClick(view->viewport(), Qt::LeftButton, {}, at(view, 150, 680));
+        QTest::mouseRelease(view->viewport(), Qt::LeftButton, {}, at(view, 150, 680)); // as a real double-click ends
+        QTRY_VERIFY2(window.windowTitle().contains(u"agreement-signed.pdf"_s), "a double-click on the box signs there");
 
         // The window now shows the signed copy, checked.
         QVERIFY2(QFile::exists(out), "the signed copy should be written");
@@ -178,6 +252,54 @@ private Q_SLOTS:
         QCOMPARE(found.size(), 1);
         QVERIFY(found.at(0).valid && found.at(0).wholeDocument);
         QVERIFY(Poppler::Document::loadFromData(signedPdf)->page(0)->text(QRectF()).contains(u"Jane Example"_s));
+    }
+
+    void cancellingLeavesTheBoxMovable()
+    {
+        QTemporaryDir dir;
+        MainWindow window;
+        window.show();
+        QVERIFY(QTest::qWaitForWindowActive(&window));
+        QVERIFY(window.openFile(letter(dir)));
+        PageView *view = window.pageView();
+        view->setZoom(1.0);
+        window.actionCollection()->action(u"sign_digitally"_s)->trigger();
+        QTest::mousePress(view->viewport(), Qt::LeftButton, {}, at(view, 72, 650));
+        QTest::mouseMove(view->viewport(), at(view, 200, 680));
+        QTest::mouseMove(view->viewport(), at(view, 270, 708));
+        QTest::mouseRelease(view->viewport(), Qt::LeftButton, {}, at(view, 270, 708));
+        QVERIFY(view->signatureBox());
+
+        // Double-click the box, then cancel the dialog.
+        bool cancelled = false;
+        auto *timer = new QTimer;
+        timer->setInterval(20);
+        QObject::connect(timer, &QTimer::timeout, timer, [timer, &cancelled] {
+            if (auto *dialog = qobject_cast<SignDialog *>(QApplication::activeModalWidget())) {
+                timer->deleteLater();
+                dialog->reject();
+                cancelled = true;
+            }
+        });
+        timer->start();
+        QTest::mouseDClick(view->viewport(), Qt::LeftButton, {}, at(view, 150, 680));
+        QTest::mouseRelease(view->viewport(), Qt::LeftButton, {}, at(view, 150, 680)); // as a real double-click ends
+        QTRY_VERIFY(cancelled);
+        QVERIFY(!view->scene()->mouseGrabberItem());
+        QTRY_COMPARE(window.focusWidget(), view); // the page has the keyboard again
+
+        // Clicking elsewhere lets go of it; it still moves, and Delete removes it.
+        QTest::mouseClick(view->viewport(), Qt::LeftButton, {}, at(view, 400, 200));
+        QVERIFY(!view->signatureBox()->isSelected());
+        QTest::mousePress(view->viewport(), Qt::LeftButton, {}, at(view, 150, 680));
+        QTest::mouseMove(view->viewport(), at(view, 160, 680));
+        QTest::mouseMove(view->viewport(), at(view, 170, 680));
+        QTest::mouseRelease(view->viewport(), Qt::LeftButton, {}, at(view, 170, 680));
+        // Moved right (the view may have re-fitted after the dialog, so not exactly 20 points).
+        QVERIFY2(view->signatureBox()->box().left() > 85 && qAbs(view->signatureBox()->box().top() - 650) < 0.5, qPrintable(QString::number(view->signatureBox()->box().left())));
+        QVERIFY(view->signatureBox()->isSelected());
+        QTest::keyClick(window.focusWidget(), Qt::Key_Delete);
+        QVERIFY(!view->signatureBox());
     }
 
     void signAFormsSignatureField()

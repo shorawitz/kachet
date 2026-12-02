@@ -85,9 +85,15 @@ public:
     void placeImage(int page, QPointF centre, const QImage &image, const QByteArray &key);
     // Ready-made text such as today's date, placed like a text box but not opened for typing.
     void armStamp(const QString &text, const QString &undoText);
-    // The next click or drag on a page chooses where a digital signature goes: drag a box,
-    // click for a standard-size box, or click an empty signature field.
+    // The next click or drag on a page places the box a digital signature goes in: drag a
+    // box, or click for a standard-size one. Clicking an empty signature field signs that.
+    // The box can then be moved and resized; a double-click or Enter on it signs there.
     void armSignatureBox();
+    SignatureBoxItem *signatureBox() const { return m_signatureBox; }
+    void placeSignatureBox(int page, const QRectF &box);
+    // Asks to sign in the placed box (signatureBoxChosen), if there is one.
+    void signInBox();
+    void removeSignatureBox();
     static QSizeF standardSignatureBox() { return {198, 58}; } // 2.75 x 0.8 inches
     void disarm();
 
@@ -116,7 +122,9 @@ public:
 
 Q_SIGNALS:
     void modified();
-    // Where a digital signature goes: a new box (points on the page as shown)...
+    // A box for a digital signature was placed, ready to move or sign.
+    void signatureBoxPlaced();
+    // Where a digital signature goes: the placed box (points on the page as shown)...
     void signatureBoxChosen(int page, const QRectF &box);
     // ...or one of the form's empty signature fields (clicked, with or without the tool).
     void signatureFieldChosen(FormFieldItem *field);
@@ -189,6 +197,7 @@ private:
     QString m_armedUndoText;
     QTimer m_renderTimer;
     QGraphicsRectItem *m_rubberBand = nullptr; // the box being dragged for a signature
+    QPointer<SignatureBoxItem> m_signatureBox;   // placed, waiting to be signed
     int m_rubberPage = -1;
     QPointF m_rubberStart;
     QUndoStack *m_undo;

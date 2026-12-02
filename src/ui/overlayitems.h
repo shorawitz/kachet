@@ -100,3 +100,44 @@ private:
     bool m_resizing = false;
     QSizeF m_sizeAtPress;
 };
+
+// Where a digital signature will go. Sign Digitally places it; it moves and resizes like a
+// picture, and a double-click (or Enter) signs there. It is only a guide: never saved.
+class SignatureBoxItem : public QGraphicsObject
+{
+    Q_OBJECT
+public:
+    enum { Type = UserType + 3 };
+    int type() const override { return Type; }
+
+    // `parent` is the page; `box` is in its points.
+    SignatureBoxItem(const QRectF &box, QGraphicsItem *parent);
+
+    // Where it is on the page, in points.
+    QRectF box() const { return mapRectToParent(boundingRect()); }
+    void setSize(const QSizeF &size);
+    static QSizeF minimumSize() { return {54, 18}; }
+
+    QRectF boundingRect() const override;
+    void paint(QPainter *painter, const QStyleOptionGraphicsItem *option, QWidget *widget) override;
+
+Q_SIGNALS:
+    void signRequested();
+
+protected:
+    void mousePressEvent(QGraphicsSceneMouseEvent *event) override;
+    void mouseMoveEvent(QGraphicsSceneMouseEvent *event) override;
+    void mouseReleaseEvent(QGraphicsSceneMouseEvent *event) override;
+    void mouseDoubleClickEvent(QGraphicsSceneMouseEvent *event) override;
+    void hoverMoveEvent(QGraphicsSceneHoverEvent *event) override;
+    QVariant itemChange(GraphicsItemChange change, const QVariant &value) override;
+
+private:
+    QRectF handleRect() const;
+    QRectF pageRect() const;
+
+    QSizeF m_size;
+    bool m_resizing = false;
+    bool m_signOnRelease = false;
+    QPointF m_grabOffset; // from where the corner was grabbed to the corner itself
+};

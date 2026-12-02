@@ -506,6 +506,31 @@ void PageView::armSignatureBox()
     viewport()->setCursor(Qt::CrossCursor);
 }
 
+void PageView::placeSignatureBox(int page, const QRectF &box)
+{
+    removeSignatureBox(); // one at a time: a signed copy holds one new signature
+    scene()->clearSelection();
+    m_signatureBox = new SignatureBoxItem(box, m_pages.at(page));
+    connect(m_signatureBox, &SignatureBoxItem::signRequested, this, &PageView::signInBox);
+    m_signatureBox->setSelected(true);
+    m_signatureBox->setFocus();
+    Q_EMIT signatureBoxPlaced();
+}
+
+void PageView::signInBox()
+{
+    if (!m_signatureBox)
+        return;
+    const int page = m_pages.indexOf(m_signatureBox->parentItem());
+    if (page >= 0)
+        Q_EMIT signatureBoxChosen(page, m_signatureBox->box());
+}
+
+void PageView::removeSignatureBox()
+{
+    delete m_signatureBox.data();
+}
+
 void PageView::disarm()
 {
     m_tool = Tool::Select;
@@ -519,6 +544,8 @@ void PageView::disarm()
 
 void PageView::removeSelected()
 {
+    if (m_signatureBox && m_signatureBox->isSelected())
+        removeSignatureBox(); // only a guide: nothing to undo
     const QList<QGraphicsItem *> selected = selectedOverlays();
     if (selected.isEmpty())
         return;
@@ -681,7 +708,7 @@ void PageView::mouseReleaseEvent(QMouseEvent *event)
             box.moveTop(std::clamp(box.top(), 0.0, area.height() - box.height()));
         }
         disarm();
-        Q_EMIT signatureBoxChosen(page, box);
+        placeSignatureBox(page, box);
         event->accept();
         return;
     }
@@ -1054,6 +1081,10 @@ void PageView::keyPressEvent(QKeyEvent *event)
             setFocusedField(nullptr);
             return;
         }
+    }
+    if (m_signatureBox && m_signatureBox->isSelected() && (event->key() == Qt::Key_Return || event->key() == Qt::Key_Enter)) {
+        signInBox();
+        return;
     }
     auto *editing = qgraphicsitem_cast<TextOverlayItem *>(scene()->focusItem());
     const bool typing = editing && editing->textInteractionFlags() != Qt::NoTextInteraction;
