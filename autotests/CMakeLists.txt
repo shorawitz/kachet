@@ -11,6 +11,12 @@ ecm_add_tests(
     LINK_LIBRARIES kachetcore Qt6::Test
 )
 
+# Acrobat's field formats, and the messages about them.
+ecm_add_tests(
+    fieldformattest.cpp
+    LINK_LIBRARIES kachetcore KF6::I18n Qt6::Test
+)
+
 # Checks the written PDF by drawing it with Poppler, the way a viewer would.
 ecm_add_tests(
     overlayreadertest.cpp
@@ -49,6 +55,13 @@ ecm_add_tests(
     settingstest.cpp
     printtest.cpp
     LINK_LIBRARIES kachetui Qt6::Test
+)
+
+# Fields with Acrobat's formats and checks: numbers, dates, ranges, required.
+ecm_add_test(fieldvalidationtest.cpp
+    ${CMAKE_SOURCE_DIR}/src/kachet.qrc
+    TEST_NAME fieldvalidationtest
+    LINK_LIBRARIES kachetui PkgConfig::QPDF Qt6::Test
 )
 
 # Real signatures, with a certificate made in a throwaway GnuPG home.

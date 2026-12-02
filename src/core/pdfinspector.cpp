@@ -40,6 +40,8 @@ PdfInfo inspectPdf(const QByteArray &pdf)
                 ++info.fillInFields;
                 if (field.getFlags() & 1) // ReadOnly
                     ++info.lockedFields;
+                else if (field.getFlags() & 2) // Required
+                    info.requiredFields << QString::fromStdString(field.getFullyQualifiedName());
             }
         }
         info.valid = true;

@@ -84,3 +84,59 @@ inline QByteArray makeFormPdf(int rotate = 0, bool signatureField = false)
     auto buf = w.getBufferSharedPointer();
     return QByteArray(reinterpret_cast<const char *>(buf->getBuffer()), qsizetype(buf->getSize()));
 }
+
+// A form whose text fields carry Acrobat's format and validation scripts, as forms made
+// in Acrobat do: "amount" (money: $1,234.50, required), "born" (a date, mm/dd/yyyy),
+// "ssn" (a social security number), "age" (a whole number from 18 to 120) and "notes"
+// (plain, required).
+inline QByteArray makeFormatsPdf()
+{
+    QPDF pdf;
+    pdf.emptyPDF();
+    auto name = [](const char *n) { return QPDFObjectHandle::newName(n); };
+    auto str = [](const char *s) { return QPDFObjectHandle::newUnicodeString(s); };
+    auto rect = [](double a, double b, double c, double d) { return QPDFObjectHandle::newArray(QPDFObjectHandle::Rectangle(a, b, c, d)); };
+    auto js = [&](const char *script) { return QPDFObjectHandle::newDictionary({{"/S", name("/JavaScript")}, {"/JS", str(script)}}); };
+    QPDFObjectHandle helv = pdf.makeIndirectObject(QPDFObjectHandle::newDictionary({{"/Type", name("/Font")}, {"/Subtype", name("/Type1")}, {"/BaseFont", name("/Helvetica")}, {"/Encoding", name("/WinAnsiEncoding")}}));
+    QPDFObjectHandle page = pdf.makeIndirectObject(QPDFObjectHandle::newDictionary({
+        {"/Type", name("/Page")}, {"/MediaBox", rect(0, 0, 612, 792)},
+        {"/Resources", QPDFObjectHandle::newDictionary({{"/Font", QPDFObjectHandle::newDictionary({{"/Helv", helv}})}})},
+    }));
+    struct Spec {
+        const char *name;
+        double y;
+        const char *keystroke;
+        const char *format;
+        const char *validate;
+        bool required;
+    };
+    const Spec specs[] = {
+        {"amount", 690, "AFNumber_Keystroke(2, 0, 0, 0, \"$\", true);", "AFNumber_Format(2, 0, 0, 0, \"$\", true);", nullptr, true},
+        {"born", 640, "AFDate_KeystrokeEx(\"mm/dd/yyyy\");", "AFDate_FormatEx(\"mm/dd/yyyy\");", nullptr, false},
+        {"ssn", 590, "AFSpecial_Keystroke(3);", "AFSpecial_Format(3);", nullptr, false},
+        {"age", 540, "AFNumber_Keystroke(0, 1, 0, 0, \"\", true);", "AFNumber_Format(0, 1, 0, 0, \"\", true);", "AFRange_Validate(true, 18, true, 120);", false},
+        {"notes", 490, nullptr, nullptr, nullptr, true},
+    };
+    QPDFObjectHandle fields = QPDFObjectHandle::newArray();
+    for (const Spec &s : specs) {
+        QPDFObjectHandle aa = QPDFObjectHandle::newDictionary();
+        if (s.keystroke) aa.replaceKey("/K", js(s.keystroke));
+        if (s.format) aa.replaceKey("/F", js(s.format));
+        if (s.validate) aa.replaceKey("/V", js(s.validate));
+        QPDFObjectHandle field = pdf.makeIndirectObject(QPDFObjectHandle::newDictionary({
+            {"/Type", name("/Annot")}, {"/Subtype", name("/Widget")}, {"/FT", name("/Tx")}, {"/T", str(s.name)},
+            {"/Rect", rect(150, s.y, 350, s.y + 20)}, {"/DA", str("/Helv 12 Tf 0 g")}, {"/F", QPDFObjectHandle::newInteger(4)}, {"/P", page},
+        }));
+        if (aa.getKeys().size()) field.replaceKey("/AA", aa);
+        if (s.required) field.replaceKey("/Ff", QPDFObjectHandle::newInteger(2));
+        fields.appendItem(field);
+    }
+    page.replaceKey("/Annots", fields);
+    QPDFPageDocumentHelper(pdf).addPage(QPDFPageObjectHelper(page), false);
+    pdf.getRoot().replaceKey("/AcroForm", QPDFObjectHandle::newDictionary({{"/Fields", fields}, {"/DR", QPDFObjectHandle::newDictionary({{"/Font", QPDFObjectHandle::newDictionary({{"/Helv", helv}})}})}, {"/DA", str("/Helv 0 Tf 0 g")}}));
+    QPDFWriter w(pdf);
+    w.setOutputMemory();
+    w.write();
+    auto buf = w.getBufferSharedPointer();
+    return QByteArray(reinterpret_cast<const char *>(buf->getBuffer()), qsizetype(buf->getSize()));
+}

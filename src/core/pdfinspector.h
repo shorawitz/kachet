@@ -5,6 +5,7 @@
 
 #include <QByteArray>
 #include <QString>
+#include <QStringList>
 
 // What Kachet needs to know about a file before the user starts adding to it.
 struct PdfInfo {
@@ -22,6 +23,8 @@ struct PdfInfo {
     bool hasDigitalSignatures = false;
     // Signature fields waiting for a digital signature.
     int emptySignatureFields = 0;
+    // The full names of the fields their maker marked required (and didn't lock).
+    QStringList requiredFields;
 };
 
 PdfInfo inspectPdf(const QByteArray &pdf);

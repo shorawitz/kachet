@@ -34,7 +34,11 @@ roadmap for what v1 still needs.
   (`autotests/wysiwygtest.cpp`). Rotated and cropped pages are handled.
 - **Real forms too.** A PDF with its own fill-in fields shows them in blue: click one to
   fill it in, as in Okular. The values are saved into the fields themselves, and anything
-  added on top is saved as usual.
+  added on top is saved as usual. The form's own formats and checks apply: numbers and
+  money ($1,234.50), dates, times, ZIP codes, phone and social security numbers, patterns
+  and ranges (Acrobat's `AF…` functions; Kachet runs no other JavaScript). A value that
+  doesn't fit isn't taken, with a note saying what is wanted, and required fields are
+  outlined in red until filled in.
 - **Digital signatures too.** Sign Digitally signs a copy with your certificate, so anyone
   can check it wasn't changed afterwards; the box shows your handwritten signature and
   who signed. Place the box, move or resize it like anything else, then double-click it

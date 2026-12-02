@@ -30,6 +30,9 @@ public:
     // The file as Save would write it: the form's fields filled in and everything added
     // on top. Empty on failure, after telling the user why. Print uses it too.
     QByteArray filledPdf();
+    // Saves the filled-in copy to `path`, which Save then keeps using (Save As, once a
+    // place is chosen). False if it wasn't saved, after saying why or asking.
+    bool saveTo(const QString &path);
     // What Save As offers: the opened file's name with the copy suffix (or the copy itself).
     QString suggestedSavePath() const;
 
@@ -44,6 +47,9 @@ private:
     bool save();
     bool saveAs();
     bool writeTo(const QString &path);
+    // Before saving or signing: the open field's value kept, and an OK to go ahead if
+    // required fields are empty. `doing` labels the go-ahead button.
+    bool fieldsReady(const QString &doing);
     void print();
     void printPreview();
     void closeDocument();
@@ -73,6 +79,7 @@ private:
 
     PageView *m_view = nullptr;
     KMessageWidget *m_notice = nullptr;
+    KMessageWidget *m_fieldNotice = nullptr;
     QLabel *m_zoomLabel = nullptr;
     KRecentFilesAction *m_recent = nullptr;
     KSelectAction *m_dateFormat = nullptr;
