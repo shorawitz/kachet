@@ -1,0 +1,56 @@
+# SPDX-FileCopyrightText: 2026 David Christensen
+# SPDX-License-Identifier: CC0-1.0
+#
+# Builds Kachet and runs its tests on a clean Ubuntu 26.04, the release
+# scripts/install-deps.sh targets, for every pull request and push to main.
+name: Tests
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    container: ubuntu:26.04
+    timeout-minutes: 30
+    env:
+      LANG: C.UTF-8
+    steps:
+      - name: Install build and test dependencies
+        env:
+          DEBIAN_FRONTEND: noninteractive
+        run: |
+          apt-get update
+          # What scripts/install-deps.sh installs, plus what the tests need: gpgsm for
+          # the signing tests, fonts for the scripts the text tests use, and appstreamcli,
+          # which adds a test that the app-store listing is valid.
+          apt-get install -y --no-install-recommends \
+            ca-certificates git pkgconf \
+            cmake ninja-build g++ gettext extra-cmake-modules \
+            qt6-base-dev \
+            libkf6coreaddons-dev libkf6i18n-dev libkf6xmlgui-dev libkf6configwidgets-dev libkf6widgetsaddons-dev \
+            libpoppler-qt6-dev libqpdf-dev \
+            fonts-urw-base35 fonts-liberation \
+            gpgsm gpg-agent \
+            fonts-noto-core fonts-noto-cjk \
+            appstream
+
+      - uses: actions/checkout@v4
+
+      - name: Build
+        run: |
+          cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug
+          cmake --build build
+
+      - name: Test
+        # Off-screen and with throwaway GnuPG homes: the test setup takes care of both.
+        run: ctest --test-dir build --output-on-failure
