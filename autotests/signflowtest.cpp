@@ -342,6 +342,64 @@ private Q_SLOTS:
             QVERIFY(f->kind() != FormFieldItem::Kind::Signature);
     }
 
+    void savingChangesToASignedCopyKeepsItsSignature()
+    {
+        QTemporaryDir dir;
+        DigitalSigning::Certificate cert;
+        for (const DigitalSigning::Certificate &c : DigitalSigning::certificates())
+            if (c.name == u"Kachet Test Signer"_s)
+                cert = c;
+        DigitalSigning::Request request;
+        request.certificate = cert;
+        request.box = QRectF(72, 650, 198, 58);
+        request.pageSize = QSizeF(612, 792);
+        const QString signedCopy = dir.filePath(u"signed.pdf"_s);
+        QVERIFY(DigitalSigning::sign(read(letter(dir)), signedCopy, request).ok);
+
+        MainWindow window;
+        window.show();
+        QVERIFY(QTest::qWaitForWindowActive(&window));
+        QVERIFY(window.openFile(signedCopy));
+        auto *notice = window.findChild<KMessageWidget *>();
+        QVERIFY2(notice->text().contains(u"stay valid"_s), qPrintable(notice->text()));
+        PageView *view = window.pageView();
+        view->setZoom(1.0);
+        view->armText();
+        QTest::mouseClick(view->viewport(), Qt::LeftButton, {}, at(view, 100, 200));
+        QTest::keyClicks(view->viewport(), u"Received"_s);
+        QTest::mouseClick(view->viewport(), Qt::LeftButton, {}, at(view, 400, 400));
+        QCOMPARE(view->overlays().size(), 1);
+
+        // Saving asks nothing: nothing is going to break.
+        bool asked = false;
+        QTimer watch;
+        connect(&watch, &QTimer::timeout, this, [&asked] {
+            if (QWidget *dialog = QApplication::activeModalWidget()) {
+                asked = true;
+                dialog->close();
+            }
+        });
+        watch.start(50);
+        const QString saved = dir.filePath(u"signed-received.pdf"_s);
+        QVERIFY(window.saveTo(saved));
+        watch.stop();
+        QVERIFY2(!asked, "saving a signed copy shouldn't need a warning");
+
+        const QByteArray bytes = read(saved);
+        QVERIFY(bytes.startsWith(read(signedCopy)));
+        const QList<DigitalSigning::Signature> found = DigitalSigning::verify(bytes);
+        QCOMPARE(found.size(), 1);
+        QVERIFY(found.at(0).valid && !found.at(0).changed && !found.at(0).wholeDocument);
+        QVERIFY(Poppler::Document::loadFromData(bytes)->page(0)->text(QRectF()).contains(u"Received"_s));
+
+        // Opened again: valid for what was signed, with more added since.
+        MainWindow again;
+        QVERIFY(again.openFile(saved));
+        auto *againNotice = again.findChild<KMessageWidget *>();
+        QCOMPARE(againNotice->messageType(), KMessageWidget::Warning);
+        QVERIFY2(againNotice->text().contains(u"more was added"_s), qPrintable(againNotice->text()));
+    }
+
     void aChangedSignedFileSaysSo()
     {
         QTemporaryDir dir;

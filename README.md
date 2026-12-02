@@ -26,8 +26,9 @@ roadmap for what's next. The screenshots are made from made-up documents with
   times you place it. A 2-page form with a signature placed three times and a typed name
   grows by about 5 KB (`autotests/overlaywritertest.cpp`).
 - **The blank form is safe.** Save writes a copy (`form-filled.pdf`), and your original
-  is left alone unless you save over it. Each save writes the original plus what you
-  added, so saving twice never stacks copies.
+  is left alone unless you save over it. Each save keeps the original's bytes exactly
+  and adds what you added after them, as a PDF incremental update, so saving twice never
+  stacks copies.
 - **A saved copy stays editable.** Kachet leaves a small record in the copy of what it
   added (pointing at the streams and images already there, so nothing is stored twice).
   Open the copy again and those boxes come back, ready to move or change. If another
@@ -50,6 +51,9 @@ roadmap for what's next. The screenshots are made from made-up documents with
   to sign. Opening a signed PDF shows whether its signatures still hold. With a
   GnuPG certificate, Kachet sets gpgsm's `include-certs` to `-1` (through `gpgconf`) so
   each signature carries its certificate and other readers, such as Okular, can check it.
+  Filling in, adding to or signing a PDF that's already signed adds after the
+  signatures, so they stay valid for what they signed: a second person can sign after
+  the first.
 - **KDE first.** KXmlGui menus, toolbars and shortcuts, Breeze icons, standard dialogs.
 
 ## How it works
@@ -57,7 +61,8 @@ roadmap for what's next. The screenshots are made from made-up documents with
 | Piece | Library | Job |
 |---|---|---|
 | `src/ui/pageview` | Poppler-Qt6 | Draws the pages; the overlays are items on top, positioned in PDF points |
-| `src/core/overlaywriter` | qpdf | Adds one content stream per page with the text (`Tj`, Helvetica) and images (`Do`), wrapped in `q…Q`, records what it added under `/KachetOverlays` in the catalog, and saves with object streams |
+| `src/core/overlaywriter` | qpdf | Adds one content stream per page with the text (`Tj`, Helvetica) and images (`Do`), wrapped in `q…Q`, and records what it added under `/KachetOverlays` in the catalog |
+| `src/core/incrementalsave` | qpdf | Saves as an incremental update: the original's bytes, then only the objects that changed or are new, with an index of the same kind as the original's (xref table or stream). Encrypted or damaged files are rewritten with object streams instead. Reopening a Kachet copy cuts it back to the original's bytes |
 | `src/core/overlayreader` | qpdf | Opens a saved copy: checks the record still matches the pages, takes Kachet's streams back out, and returns the blank pages plus the overlays |
 | `src/core/pagegeometry` | — | Maps a box on the page as shown to the page's own coordinates (`/Rotate`, CropBox) |
 | `src/core/signaturelibrary` | — | Turns a scan or phone photo into a small transparent PNG in `~/.local/share/kachet/signatures` |
@@ -154,8 +159,11 @@ offers to make you a personal certificate. The signed copy opens, checked.
       signature field; signed PDFs are checked when opened
 - [x] Print and print preview, drag and drop, settings
 
+### Next
+- [x] Incremental save: the original's bytes are kept and changes go after them, so
+      digital signatures stay valid and a second person can sign
+
 ### Later
-- Incremental save, which keeps existing digital signatures valid
 - Text outside Latin-1 (needs an embedded font subset)
 - [Blankett](https://github.com/shorawitz/blankett), a sibling app for making forms:
   adding fields, formats and totals to a PDF

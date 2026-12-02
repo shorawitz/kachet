@@ -6,6 +6,7 @@
 
 #include "digitalsigning.h"
 #include "formfixture.h"
+#include "overlaywriter.h"
 #include "quietgnupg.h"
 #include "pdfinspector.h"
 
@@ -241,6 +242,65 @@ private Q_SLOTS:
         QCOMPARE(added.size(), 1);
         QVERIFY(added.at(0).valid);
         QVERIFY(!added.at(0).wholeDocument);
+    }
+
+    void addingToASignedCopyKeepsTheSignature()
+    {
+        DigitalSigning::Request request;
+        request.certificate = m_cert;
+        request.box = QRectF(72, 655, 198, 58);
+        request.pageSize = QSizeF(612, 792);
+        const QString out = m_out.filePath(u"signed-then-added.pdf"_s);
+        QVERIFY(DigitalSigning::sign(letter(), out, request).ok);
+        const QByteArray signedPdf = read(out);
+
+        // Text added after signing goes after the signed bytes.
+        Overlay note;
+        note.kind = Overlay::Kind::Text;
+        note.text = u"Received 2026-12-02"_s;
+        note.rect = QRectF(72, 100, 160, 14);
+        const OverlayWriter::Result r = OverlayWriter::write(signedPdf, {note});
+        QVERIFY2(r.ok, qPrintable(r.error));
+        QVERIFY(r.incremental);
+        QVERIFY(r.pdf.startsWith(signedPdf));
+
+        const auto found = DigitalSigning::verify(r.pdf);
+        QCOMPARE(found.size(), 1);
+        QVERIFY(found.at(0).valid); // what was signed is unchanged
+        QVERIFY(!found.at(0).changed);
+        QVERIFY(!found.at(0).wholeDocument); // and the note came after
+    }
+
+    void aSecondSignatureKeepsTheFirst()
+    {
+        DigitalSigning::Request first;
+        first.certificate = m_cert;
+        first.box = QRectF(72, 655, 198, 58);
+        first.pageSize = QSizeF(612, 792);
+        const QString once = m_out.filePath(u"signed-once.pdf"_s);
+        QVERIFY(DigitalSigning::sign(letter(), once, first).ok);
+
+        // The second signer's copy as Kachet makes it: their text added, then signed.
+        Overlay date;
+        date.kind = Overlay::Kind::Text;
+        date.text = u"Approved"_s;
+        date.rect = QRectF(320, 640, 100, 14);
+        const OverlayWriter::Result added = OverlayWriter::write(read(once), {date});
+        QVERIFY(added.incremental);
+        DigitalSigning::Request second = first;
+        second.box = QRectF(320, 655, 198, 58);
+        const QString twice = m_out.filePath(u"signed-twice.pdf"_s);
+        const DigitalSigning::Result r = DigitalSigning::sign(added.pdf, twice, second);
+        QVERIFY2(r.ok, qPrintable(r.error));
+
+        const auto found = DigitalSigning::verify(read(twice));
+        QCOMPARE(found.size(), 2);
+        int whole = 0;
+        for (const DigitalSigning::Signature &s : found) {
+            QVERIFY2(s.valid, qPrintable(s.field));
+            whole += s.wholeDocument;
+        }
+        QCOMPARE(whole, 1); // the second covers everything, the first what came before it
     }
 
     void cannotWriteIsAnError()

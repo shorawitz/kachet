@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "overlaywriter.h"
+
+#include "incrementalsave.h"
 #include "pagegeometry.h"
 #include "qpdfbytes.h"
 
@@ -49,7 +51,7 @@ QByteArray imageKey(const Overlay &o)
 }
 
 // One image XObject (gray or RGB) plus a soft mask when the image has transparency.
-// The data goes in raw; QPDFWriter compresses it with Flate.
+// The data goes in raw; saving compresses it with Flate.
 QPDFObjectHandle makeImage(QPDF &pdf, const QImage &source)
 {
     const QImage img = source.convertToFormat(QImage::Format_ARGB32);
@@ -381,13 +383,21 @@ OverlayWriter::Result OverlayWriter::write(const QByteArray &originalPdf, const 
             pdf.getRoot().replaceKey(KachetRecordKey,
                                      pdf.makeIndirectObject(QPDFObjectHandle::newDictionary({
                                          {"/Version", QPDFObjectHandle::newInteger(1)},
+                                         // How long the file was before Kachet added to it: reopening
+                                         // goes back to exactly those bytes.
+                                         {"/Base", QPDFObjectHandle::newInteger(originalPdf.size())},
                                          {"/Pages", recordPages},
                                          {"/Images", recordImages},
                                          {"/Data", pdf.newStream(qpdfString(json))},
                                      })));
         }
 
-        result.pdf = qpdfBytes(pdf);
+        if (const std::optional<QByteArray> added = IncrementalSave::append(originalPdf, pdf)) {
+            result.pdf = *added;
+            result.incremental = true;
+        } else {
+            result.pdf = qpdfBytes(pdf);
+        }
         result.ok = true;
     } catch (const std::exception &e) {
         result.error = QString::fromUtf8(e.what());

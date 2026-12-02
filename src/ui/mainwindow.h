@@ -4,6 +4,7 @@
 #pragma once
 
 #include "digitalsigning.h"
+#include "overlaywriter.h"
 #include "signaturelibrary.h"
 
 #include <KXmlGuiWindow>
@@ -29,7 +30,9 @@ public:
     PageView *pageView() const { return m_view; }
     // The file as Save would write it: the form's fields filled in and everything added
     // on top. Empty on failure, after telling the user why. Print uses it too.
-    QByteArray filledPdf();
+    // As Save writes it. When signing, asks first if that would break existing signatures.
+    QByteArray filledPdf(bool signing = false);
+    bool keepsSignatures(const QByteArray &withFields, const OverlayWriter::Result &result, const QString &doing, const QString &icon);
     // Saves the filled-in copy to `path`, which Save then keeps using (Save As, once a
     // place is chosen). False if it wasn't saved, after saying why or asking.
     bool saveTo(const QString &path);

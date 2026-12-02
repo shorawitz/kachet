@@ -15,6 +15,8 @@
 #include "signaturepad.h"
 #include "thumbnailpanel.h"
 
+#include <algorithm>
+
 #include <KActionCollection>
 #include <KActionMenu>
 #include <KConfigGroup>
@@ -511,13 +513,6 @@ bool MainWindow::writeTo(const QString &path)
 {
     if (!fieldsReady(i18nc("@action:button", "Save Anyway")))
         return false;
-    if (m_signed
-        && KMessageBox::warningContinueCancel(this,
-                                              i18n("This PDF is digitally signed. A copy with your changes will show its signatures as broken, because "
-                                                   "the signed document was changed."),
-                                              i18n("Signed Document"), KGuiItem(i18n("Save Anyway"), u"document-save"_s))
-            != KMessageBox::Continue)
-        return false;
     // Always original + current overlays, so saving twice never stacks a second copy.
     // The PDF's own fields with what was filled in, then everything added on top.
     const QByteArray withFields = m_view->pdfWithFieldValues(m_original);
@@ -530,6 +525,8 @@ bool MainWindow::writeTo(const QString &path)
         KMessageBox::error(this, i18n("Could not save: %1", result.error));
         return false;
     }
+    if (!keepsSignatures(withFields, result, i18n("Save Anyway"), u"document-save"_s))
+        return false;
     if (!result.unsupportedCharacters.isEmpty()) {
         const auto answer = KMessageBox::warningContinueCancel(this,
                                                                i18n("These characters can't be shown in the built-in PDF font and will appear as “?”: %1",
@@ -553,7 +550,7 @@ bool MainWindow::writeTo(const QString &path)
     return true;
 }
 
-QByteArray MainWindow::filledPdf()
+QByteArray MainWindow::filledPdf(bool signing)
 {
     if (m_original.isEmpty() || !m_view->finishFieldEditing()) // a field that doesn't fit says so
         return {};
@@ -568,7 +565,22 @@ QByteArray MainWindow::filledPdf()
         KMessageBox::error(this, i18n("Could not prepare the document: %1", result.error));
         return {};
     }
+    if (signing && !keepsSignatures(withFields, result, i18n("Sign Anyway"), u"document-sign"_s))
+        return {};
     return result.pdf;
+}
+
+bool MainWindow::keepsSignatures(const QByteArray &withFields, const OverlayWriter::Result &result, const QString &doing, const QString &icon)
+{
+    // Changes go after the signed bytes, so the signatures stay valid for what was signed.
+    // Only a file that couldn't be added to is rewritten, and that breaks them.
+    if (!m_signed || (result.incremental && withFields.startsWith(m_original)))
+        return true;
+    return KMessageBox::warningContinueCancel(this,
+                                              i18n("This PDF is digitally signed, but Kachet can't add your changes after the signatures "
+                                                   "(the file is encrypted or damaged). A copy with your changes will show its signatures as broken."),
+                                              i18n("Signed Document"), KGuiItem(doing, icon))
+        == KMessageBox::Continue;
 }
 
 void MainWindow::print()
@@ -772,7 +784,7 @@ void MainWindow::signAt(int page, const QRectF &box, const QString &field)
         return;
 
     // The copy as Save would write it (fields filled in, everything added), then signed.
-    const QByteArray pdf = filledPdf();
+    const QByteArray pdf = filledPdf(true);
     if (pdf.isEmpty())
         return;
     DigitalSigning::Request request;
@@ -803,7 +815,8 @@ void MainWindow::showSignatureStatus(const QByteArray &pdf)
     const QList<DigitalSigning::Signature> signatures = DigitalSigning::verify(pdf);
     QStringList lines;
     bool broken = false;
-    bool changed = false;
+    bool changed = false; // couldn't be checked: a warning, not known to be bad
+    bool addedAfter = false;
     for (const DigitalSigning::Signature &s : signatures) {
         const QString who = s.signer.isEmpty() ? i18n("an unknown signer") : s.signer;
         const QString when = QLocale().toString(s.signedAt, QLocale::ShortFormat);
@@ -814,8 +827,8 @@ void MainWindow::showSignatureStatus(const QByteArray &pdf)
             changed = true; // a warning: not known to be bad
             lines << i18n("The signature by %1 couldn't be checked on this computer.", who);
         } else if (!s.wholeDocument) {
-            changed = true;
-            lines << i18n("Signed by %1 on %2, but the document was changed after signing.", who, when);
+            addedAfter = true;
+            lines << i18n("Signed by %1 on %2. The signature is valid for what was signed; more was added to the document afterwards.", who, when);
         } else {
             lines << i18n("Signed by %1 on %2. The signature is valid: nothing changed since.", who, when)
                     + (s.trusted ? QString() : u' ' + i18n("The signer's identity isn't verified on this computer."));
@@ -823,8 +836,16 @@ void MainWindow::showSignatureStatus(const QByteArray &pdf)
     }
     if (lines.isEmpty())
         lines << i18n("This PDF is digitally signed.");
+    // Changes added after a signature are expected when a later signature covers them
+    // (each signer signs everything before them); otherwise nobody signed what came last.
+    const bool lastSigned = std::any_of(signatures.cbegin(), signatures.cend(), [](const DigitalSigning::Signature &s) {
+        return s.valid && s.wholeDocument;
+    });
+    if (addedAfter && !lastSigned)
+        changed = true;
     m_notice->setMessageType(broken ? KMessageWidget::Error : changed ? KMessageWidget::Warning : KMessageWidget::Positive);
-    m_notice->setText(lines.join(u'\n') + u'\n' + i18n("Saving a copy with changes would break the signatures."));
+    m_notice->setText(lines.join(u'\n') + u'\n'
+                      + i18n("Changes you save or sign are added after the signatures, which stay valid for what they signed."));
     m_notice->animatedShow();
 }
 

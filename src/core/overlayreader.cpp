@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "overlayreader.h"
+
+#include "incrementalsave.h"
 #include "overlaywriter.h"
 #include "qpdfbytes.h"
 
@@ -350,11 +352,19 @@ OverlayReader::Result OverlayReader::read(const QByteArray &bytes)
             result.overlays.append(overlay);
         }
 
-        // All checks passed: take Kachet's streams and resource names back out.
-        for (const Lift &lift : lifts)
-            applyLift(lift);
-        root.removeKey(KachetRecordKey);
-        result.cleanPdf = qpdfBytes(pdf);
+        // All checks passed. Kachet added to the end of the file: the form as it was is
+        // the bytes before that, exactly. Otherwise (a copy saved by an older Kachet, or
+        // one rewritten since), take Kachet's streams and resource names back out.
+        const QPDFObjectHandle base = record.getKey("/Base");
+        const std::optional<QByteArray> before = base.isInteger() ? IncrementalSave::beforeLastUpdate(bytes, base.getIntValue()) : std::nullopt;
+        if (before) {
+            result.cleanPdf = *before;
+        } else {
+            for (const Lift &lift : lifts)
+                applyLift(lift);
+            root.removeKey(KachetRecordKey);
+            result.cleanPdf = qpdfBytes(pdf);
+        }
         result.found = true;
     } catch (const std::exception &e) {
         result = Result();
