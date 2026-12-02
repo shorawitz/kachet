@@ -14,6 +14,8 @@
 #include <QTemporaryDir>
 #include <QTest>
 
+#include <clocale>
+
 using namespace Qt::StringLiterals;
 
 // A made-up translation, compiled the way the build compiles po/<language>/kachet.po,
@@ -28,6 +30,10 @@ private Q_SLOTS:
     {
         if (QStandardPaths::findExecutable(u"msgfmt"_s).isEmpty())
             QSKIP("msgfmt is not installed");
+        // GNU gettext turns translations off in the C locale, for every program.
+        const QByteArray messagesLocale = setlocale(LC_MESSAGES, nullptr);
+        if (messagesLocale == "C" || messagesLocale.startsWith("C.") || messagesLocale == "POSIX")
+            QSKIP("translations are off in the C locale: run with a real one, such as en_US.UTF-8");
         QStandardPaths::setTestModeEnabled(true);
 
         // Esperanto, with two strings "translated" so they're easy to spot.
