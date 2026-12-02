@@ -175,6 +175,13 @@ offers to make you a personal certificate. The signed copy opens, checked.
 - [Blankett](https://github.com/shorawitz/blankett), a sibling app for making forms:
   adding fields, formats and totals to a PDF
 
+## Reporting problems and ideas
+
+Open an issue on [GitHub](https://github.com/shorawitz/kachet/issues/new/choose) with
+the bug report or feature request form. The tracker is public: never attach your own
+PDFs or screenshots with personal information. If a problem needs a PDF to show, make a
+small sample with made-up details.
+
 ## License
 
 Kachet is free software under the [GNU General Public License v3.0 or later](LICENSE)

@@ -1,0 +1,4 @@
+# SPDX-FileCopyrightText: 2026 David Christensen
+# SPDX-License-Identifier: CC0-1.0
+# Issues start from one of the forms, so reports have what's needed to act on them.
+blank_issues_enabled: false
