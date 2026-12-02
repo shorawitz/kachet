@@ -6,12 +6,15 @@ KDE Frameworks 6.
 
 Named after the *cachet*, the wax seal pressed onto a document to sign it.
 
-![Kachet showing a printed-only form filled in with typed answers, a check mark, a signature and a date](docs/screenshot.png)
+![Kachet showing a printed-only form filled in with typed answers, a check mark, a signature and the date](docs/screenshots/printed-form.png)
 
-The form above had no fill-in fields. Blank, it is 11.6 KB; filled in and signed, 20.4 KB.
+| A form with its own fields | A digitally signed copy |
+|---|---|
+| ![A form with its own fields, adding up the total and checking a date](docs/screenshots/fill-in-form.png) | ![A digitally signed copy, checked when it opens](docs/screenshots/digital-signature.png) |
 
-**Status:** early development, not released yet. It works for filling in and signing; see the
-roadmap for what v1 still needs.
+**Status:** 0.1.0, the first release. Kachet fills in and signs everyday forms; see the
+roadmap for what's next. The screenshots are made from made-up documents with
+`build/bin/kachet-screenshots docs/screenshots`.
 
 ## Principles
 
@@ -58,7 +61,10 @@ roadmap for what v1 still needs.
 | `src/core/overlayreader` | qpdf | Opens a saved copy: checks the record still matches the pages, takes Kachet's streams back out, and returns the blank pages plus the overlays |
 | `src/core/pagegeometry` | — | Maps a box on the page as shown to the page's own coordinates (`/Rotate`, CropBox) |
 | `src/core/signaturelibrary` | — | Turns a scan or phone photo into a small transparent PNG in `~/.local/share/kachet/signatures` |
-| `src/core/pdfinspector` | qpdf | Spots digitally signed PDFs and PDFs that have real form fields |
+| `src/core/pdfinspector` | qpdf | Spots digitally signed PDFs and PDFs that have real form fields, and reads their required fields and calculation order |
+| `src/core/fieldformat` | — | Reads a field's Acrobat format and check scripts (`AFNumber_*`, `AFDate_*`, `AFSpecial_*`, `AFRange_Validate`) and checks and formats what is typed |
+| `src/core/fieldcalc` | — | Reads calculated fields (`AFSimple_Calculate`, simplified field notation) and works them out |
+| `src/ui/digitalsigning` | Poppler-Qt6 | Signs with an NSS or GnuPG certificate and checks signatures |
 
 ## Build
 
@@ -85,6 +91,15 @@ cmake --install build
    its corner to size it.
 3. **Save** (Ctrl+S). The status bar shows the new size next to the original's.
 
+**A form with its own fields** shows them in blue: click one (or press Tab) and type,
+tick or choose. Fields marked required are outlined in red until filled in, totals add
+up as you go, and a value the form can't take (a date it can't read, say) is explained
+in a red bar; Esc puts back what was there.
+
+**To sign digitally**, choose **Insert > Sign Digitally…**, drag a box (or click a yellow
+signature field), move or resize the box, and double-click it. The first time, Kachet
+offers to make you a personal certificate. The signed copy opens, checked.
+
 ## Shortcuts
 
 | Keys | Does |
@@ -107,42 +122,27 @@ cmake --install build
 
 ## Roadmap
 
-### v1
-- [x] Open any PDF; pages drawn by Poppler; zoom and fit to width
-- [x] Text anywhere: click and type, several lines, any size; saved as real text
-- [x] Signature library: import a scan or photo once; cleaned and kept small
-- [x] Place, move and resize signatures and images (resizing keeps the proportions)
-- [x] Save a filled copy; each image stored once; new size shown after saving
+### 0.1.0 (this release)
+- [x] Open any PDF; pages drawn by Poppler; zoom, fit to width, page thumbnails
+- [x] Text anywhere, several lines, any size and colour; saved as real text
+- [x] ✔ and ✘ marks, and today's date in the format you pick
+- [x] Signatures: drawn with the mouse or a pen (pressure sets the width) or imported
+      from a scan or photo; cleaned up, kept small and stored once however often placed
+- [x] Move, resize, retype, recolour and remove anything added; undo and redo
+- [x] Save a filled copy (the blank form stays as it was); saved copies stay editable
 - [x] Correct placement on rotated and cropped pages
-- [x] Warnings for digitally signed PDFs (saving breaks their signatures) and for PDFs
-      with real fill-in fields
-- [x] Undo / redo for everything you add, move, resize, retype or remove
-- [x] ✔ and ✘ marks for check boxes (ZapfDingbats, also built in: still no embedded font)
-- [x] Today's date in one click, in the format you pick (12/01/2026, December 1, 2026
-      or 2026-12-01, following your locale's order)
-- [x] Keep editing a copy Kachet saved: open it and what Kachet added comes back as
-      boxes you can move, edit or remove; Save writes back to that copy, and saving
-      again and again doesn't make it grow
-- [x] Text colour: black, ballpoint blue or any colour, for text, dates and marks, or
-      just the words you select while typing
-- [x] Draw a signature with the mouse or a pen tablet (pen pressure sets the line width)
-- [x] Pages panel with thumbnails (showing what you added); only the pages near the
-      screen are rendered, so long documents stay light
-- [x] Drag and drop: a PDF onto the window opens it; pictures onto a page are placed there
-- [ ] Print; Settings dialog (default text size, save name)
-
-- [x] Forms with their own fill-in fields: shown in blue; click to type, tick, choose a
-      radio button or pick from a list; saved as the form's own values, undoable
-
-- [x] Tab / Shift+Tab between fill-in fields, in reading order; Space ticks or picks
-
-- [x] Digital signing with a certificate (NSS or GnuPG): in a box you draw or a form's
-      signature field, showing your handwritten signature; signed files are checked
-      when opened; Kachet can create a personal certificate
+- [x] Forms with their own fields: type, tick, choose; Tab between fields; the form's
+      formats and checks; required fields; calculated totals
+- [x] Digital signing with an NSS or GnuPG certificate, in a box you place or a form's
+      signature field; signed PDFs are checked when opened
+- [x] Print and print preview, drag and drop, settings
 
 ### Later
 - Incremental save, which keeps existing digital signatures valid
 - Text outside Latin-1 (needs an embedded font subset)
+- Flatpak and Flathub
+- [Blankett](https://github.com/shorawitz/blankett), a sibling app for making forms:
+  adding fields, formats and totals to a PDF
 
 ## License
 

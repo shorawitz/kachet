@@ -1,0 +1,24 @@
+<!-- SPDX-FileCopyrightText: 2026 David Christensen -->
+<!-- SPDX-License-Identifier: CC0-1.0 -->
+
+# Changelog
+
+## 0.1.0 (2026-12-02)
+
+The first release: fill in and sign PDF forms on KDE Plasma without making them bigger.
+
+- **On any page**: text (several lines, any size and colour, single words coloured
+  while typing), ✔ and ✘ marks, and today's date in the format you pick. Saved as real
+  text in the PDF's built-in fonts: no fonts embedded, no pages turned into pictures.
+- **Signatures**: drawn with the mouse or a pen tablet (pressure sets the width) or
+  imported from a scan or photo; cleaned up, kept small, and stored once in the file
+  however many times they are placed.
+- **Editing**: move, resize, retype, recolour and remove anything added, with undo and
+  redo. A copy Kachet saved opens with what it added ready to edit again.
+- **Forms with their own fields**: type, tick or choose; Tab between fields in reading
+  order; the form's number, date and other formats and checks (Acrobat's `AF…`
+  functions, without running JavaScript); required fields; calculated totals.
+- **Digital signatures** with an NSS or GnuPG certificate, in a box you place or a form's
+  own signature field; Kachet can make a personal certificate. Signed PDFs are checked
+  when opened.
+- Print and print preview, page thumbnails, drag and drop, and settings.

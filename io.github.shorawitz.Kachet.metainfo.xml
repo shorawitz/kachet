@@ -12,16 +12,79 @@
   </developer>
   <description>
     <p>
-      Kachet puts text and your signature on any PDF, including forms that have no
-      fill-in fields. What you add is written into the page as real text and one small
-      image, so the file stays sharp, searchable and close to its original size.
+      Kachet puts text and your signature on any PDF, including forms that were only
+      made to be printed. What you add is written into the page as real text and one
+      small image, so the file stays sharp, searchable and close to its original size.
       There is no printing, scanning or flattening to images.
+    </p>
+    <ul>
+      <li>Type anywhere on the page, tick boxes, add today's date and place your signature</li>
+      <li>Draw your signature with the mouse or a pen tablet, or import a scan or photo of it</li>
+      <li>Fill in forms that have their own fields, with their formats, checks and totals</li>
+      <li>Sign digitally with a certificate, so anyone can check the document wasn't changed</li>
+      <li>Open a copy Kachet saved and keep editing what you added</li>
+      <li>Undo and redo, print, page thumbnails, and drag and drop</li>
+    </ul>
+    <p>
+      Kachet saves a filled-in copy and leaves the blank form as it was.
     </p>
   </description>
   <launchable type="desktop-id">io.github.shorawitz.Kachet.desktop</launchable>
+  <provides>
+    <binary>kachet</binary>
+    <mediatype>application/pdf</mediatype>
+  </provides>
+  <categories>
+    <category>Office</category>
+  </categories>
+  <keywords>
+    <keyword>PDF</keyword>
+    <keyword>form</keyword>
+    <keyword>fill</keyword>
+    <keyword>sign</keyword>
+    <keyword>signature</keyword>
+  </keywords>
   <url type="homepage">https://github.com/shorawitz/kachet</url>
+  <url type="bugtracker">https://github.com/shorawitz/kachet/issues</url>
+  <url type="vcs-browser">https://github.com/shorawitz/kachet</url>
+  <screenshots>
+    <screenshot type="default">
+      <caption>A printed form filled in with typed answers, a check mark, a signature and the date</caption>
+      <image>https://raw.githubusercontent.com/shorawitz/kachet/v0.1.0/docs/screenshots/printed-form.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>A form with its own fields, adding up the total and checking a date</caption>
+      <image>https://raw.githubusercontent.com/shorawitz/kachet/v0.1.0/docs/screenshots/fill-in-form.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>A digitally signed copy, checked when it opens</caption>
+      <image>https://raw.githubusercontent.com/shorawitz/kachet/v0.1.0/docs/screenshots/digital-signature.png</image>
+    </screenshot>
+  </screenshots>
+  <branding>
+    <color type="primary" scheme_preference="light">#c9dff3</color>
+    <color type="primary" scheme_preference="dark">#1a3d9c</color>
+  </branding>
+  <recommends>
+    <control>pointing</control>
+    <control>keyboard</control>
+  </recommends>
+  <supports>
+    <control>tablet</control>
+  </supports>
   <content_rating type="oars-1.1"/>
   <releases>
-    <release version="0.1.0" date="2026-12-01"/>
+    <release version="0.1.0" date="2026-12-02">
+      <description>
+        <p>The first release.</p>
+        <ul>
+          <li>Text, check marks, crosses, today's date and signatures on any page, saved as real text and one small image each</li>
+          <li>A signature library: draw a signature or import a scan, cleaned up and kept small</li>
+          <li>Forms with their own fields: fill in, Tab between fields, number and date formats, checks, required fields and calculated totals</li>
+          <li>Digital signatures with an NSS or GnuPG certificate, checked when a signed PDF opens</li>
+          <li>Saved copies stay editable; undo and redo; text colour; print and print preview; page thumbnails; drag and drop; settings</li>
+        </ul>
+      </description>
+    </release>
   </releases>
 </component>
