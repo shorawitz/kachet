@@ -6,6 +6,16 @@
 #include "overlayitems.h"
 #include "undocommands.h"
 
+// Qt tells the kinds of item apart by these numbers (qgraphicsitem_cast): each must differ.
+static_assert([] {
+    constexpr int types[] = {TextOverlayItem::Type, ImageOverlayItem::Type, FormFieldItem::Type, SignatureBoxItem::Type};
+    for (int i = 0; i < 4; ++i)
+        for (int j = i + 1; j < 4; ++j)
+            if (types[i] == types[j])
+                return false;
+    return true;
+}());
+
 #include <QGraphicsDropShadowEffect>
 #include <QGraphicsPixmapItem>
 #include <QGraphicsRectItem>

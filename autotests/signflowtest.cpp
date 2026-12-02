@@ -202,6 +202,16 @@ private Q_SLOTS:
         QVERIFY(view.signatureBox()->isSelected());
         view.signatureBox()->setPos(150, 560);
 
+        // Arming again and clicking on the box: a new box, not mistaken for a form field.
+        QVERIFY(!qgraphicsitem_cast<FormFieldItem *>(view.signatureBox()));
+        QSignalSpy fieldChosen(&view, &PageView::signatureFieldChosen);
+        view.armSignatureBox();
+        QTest::mouseClick(view.viewport(), Qt::LeftButton, {}, at(&view, 200, 600));
+        QCOMPARE(fieldChosen.size(), 0);
+        QVERIFY(view.signatureBox());
+        view.signatureBox()->setPos(150, 560);
+        view.signatureBox()->setSize(QSizeF(240, 90));
+
         // Enter does too; Delete takes it away.
         view.signatureBox()->setSelected(true);
         QTest::keyClick(view.viewport(), Qt::Key_Return);
