@@ -1,0 +1,33 @@
+# SPDX-FileCopyrightText: 2026 David Christensen
+# SPDX-License-Identifier: CC0-1.0
+name: Feature request
+description: An idea for something Kachet could do
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for the idea. This tracker is public: if you share an example PDF or
+        screenshot, use one with made-up details, never your own documents.
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: What you're trying to do
+      description: The task or the kind of form, and where Kachet gets in the way or falls short.
+    validations:
+      required: true
+
+  - type: textarea
+    id: idea
+    attributes:
+      label: Your idea
+      description: How you'd like Kachet to help. A rough idea is fine.
+    validations:
+      required: true
+
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: What you do now instead (optional)
+      description: Another app, a workaround, printing it out...

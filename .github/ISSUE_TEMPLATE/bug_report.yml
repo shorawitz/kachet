@@ -1,0 +1,95 @@
+# SPDX-FileCopyrightText: 2026 David Christensen
+# SPDX-License-Identifier: CC0-1.0
+name: Bug report
+description: Something in Kachet doesn't work the way it should
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting a problem. This tracker is public: please don't attach PDFs
+        or screenshots that show personal information (names, addresses, ID numbers,
+        signatures). If the problem needs a PDF to show, make a small sample with made-up
+        details, or describe the PDF instead.
+
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened
+      description: What went wrong, and any message Kachet showed.
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to make it happen
+      placeholder: |
+        1. Open a PDF that ...
+        2. Choose Insert > ...
+        3. ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+    validations:
+      required: true
+
+  - type: dropdown
+    id: pdf
+    attributes:
+      label: What kind of PDF
+      options:
+        - A form made to be printed (no fill-in fields)
+        - A form with its own fill-in fields
+        - A digitally signed PDF
+        - Something else, or not about a particular PDF
+    validations:
+      required: true
+
+  - type: input
+    id: version
+    attributes:
+      label: Kachet version
+      description: In Help > About Kachet, or run `kachet --version`.
+      placeholder: "0.2.0"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: install
+    attributes:
+      label: How Kachet was installed
+      options:
+        - Built from source
+        - Flatpak built from the repository's manifest
+        - Other
+    validations:
+      required: true
+
+  - type: input
+    id: system
+    attributes:
+      label: Distribution and Plasma version
+      description: In Settings > About this System.
+      placeholder: "Ubuntu 26.04, Plasma 6.6"
+    validations:
+      required: true
+
+  - type: textarea
+    id: output
+    attributes:
+      label: Terminal output (optional)
+      description: If you started Kachet from a terminal, anything it printed when the problem happened.
+      render: text
+
+  - type: checkboxes
+    id: privacy
+    attributes:
+      label: Privacy
+      options:
+        - label: I haven't attached or pasted anything with personal information. Any PDF or screenshot here uses made-up details.
+          required: true
