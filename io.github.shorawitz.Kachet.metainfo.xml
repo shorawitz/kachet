@@ -51,15 +51,15 @@
   <screenshots>
     <screenshot type="default">
       <caption>A printed form filled in with typed answers, a check mark, a signature and the date</caption>
-      <image>https://raw.githubusercontent.com/shorawitz/kachet/v0.2.0/docs/screenshots/printed-form.png</image>
+      <image>https://raw.githubusercontent.com/shorawitz/kachet/v0.2.1/docs/screenshots/printed-form.png</image>
     </screenshot>
     <screenshot>
       <caption>A form with its own fields, adding up the total and checking a date</caption>
-      <image>https://raw.githubusercontent.com/shorawitz/kachet/v0.2.0/docs/screenshots/fill-in-form.png</image>
+      <image>https://raw.githubusercontent.com/shorawitz/kachet/v0.2.1/docs/screenshots/fill-in-form.png</image>
     </screenshot>
     <screenshot>
       <caption>A digitally signed copy, checked when it opens</caption>
-      <image>https://raw.githubusercontent.com/shorawitz/kachet/v0.2.0/docs/screenshots/digital-signature.png</image>
+      <image>https://raw.githubusercontent.com/shorawitz/kachet/v0.2.1/docs/screenshots/digital-signature.png</image>
     </screenshot>
   </screenshots>
   <branding>
@@ -75,6 +75,15 @@
   </supports>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.2.1" date="2026-12-02">
+      <description>
+        <p>Arabic in any font, and ready for translations.</p>
+        <ul>
+          <li>Arabic text copies and searches as typed, whatever Arabic font the system has</li>
+          <li>Kachet can be translated: translations are built and installed with the app</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.2.0" date="2026-12-02">
       <description>
         <p>Signed PDFs stay signed, and text in any alphabet.</p>
