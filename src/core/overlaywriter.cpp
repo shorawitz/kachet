@@ -23,6 +23,7 @@
 #include <qpdf/QPDFPageDocumentHelper.hh>
 #include <qpdf/QPDFPageObjectHelper.hh>
 
+#include <algorithm>
 #include <exception>
 #include <memory>
 #include <map>
@@ -186,7 +187,8 @@ qreal paddingOf(const Overlay &o)
 // What a glyph Qt embedded stands for, as text a reader searches and copies. A font often
 // gives one glyph to several characters, and Qt names the first: the tab for the space,
 // a Kangxi radical (U+2F47 ⽇) or compatibility ideograph for the everyday character
-// (U+65E5 日). Those are put back to what was typed.
+// (U+65E5 日), the joined form of an Arabic letter (U+FEE3 ﻣ) for the letter (U+0645 م).
+// Those are put back to what was typed.
 QString everydayCharacters(const QString &meant)
 {
     QString out;
@@ -194,12 +196,20 @@ QString everydayCharacters(const QString &meant)
         const char16_t u = c.unicode();
         if (u == u'\t')
             out += u' ';
-        else if ((u >= 0x2E80 && u <= 0x2FDF) || (u >= 0xF900 && u <= 0xFAFF))
+        else if ((u >= 0x2E80 && u <= 0x2FDF) || (u >= 0xF900 && u <= 0xFAFF) // CJK radicals, compatibility ideographs
+                 || (u >= 0xFB1D && u <= 0xFDFF) || (u >= 0xFE70 && u <= 0xFEFF)) // Hebrew, Arabic presentation forms
             out += QString(c).normalized(QString::NormalizationForm_KC);
         else
             out += c;
     }
     return out;
+}
+
+bool hasRightToLeft(const QString &text)
+{
+    return std::any_of(text.cbegin(), text.cend(), [](QChar c) {
+        return c.direction() == QChar::DirR || c.direction() == QChar::DirAL;
+    });
 }
 
 QByteArray utf16Hex(const QString &text)
@@ -450,8 +460,16 @@ OverlayWriter::Result OverlayWriter::write(const QByteArray &originalPdf, const 
                         namesOnPage["text " + QByteArray::number(d)] = name;
                         const qreal pad = paddingOf(*o);
                         const qreal drawnHeight = drawing.getMediaBox().getArrayAsRectangle().ury;
-                        content += "q " + m + " cm 1 0 0 1 " + num(-pad) + ' ' + num(o->rect.height() - drawnHeight + pad) + " cm "
-                            + QByteArray::fromStdString(name) + " Do Q\n";
+                        const QByteArray place = "q " + m + " cm 1 0 0 1 " + num(-pad) + ' ' + num(o->rect.height() - drawnHeight + pad) + " cm "
+                            + QByteArray::fromStdString(name) + " Do Q";
+                        // What was typed, for copying and searching: letters that combine
+                        // (Hindi and other Indic scripts) become glyphs readers can't turn
+                        // back into text. Not for right-to-left text: readers already put
+                        // its glyphs back in reading order, and Poppler would reverse it.
+                        if (hasRightToLeft(o->text))
+                            content += place + '\n';
+                        else
+                            content += "/Span <</ActualText <FEFF" + utf16Hex(o->text) + ">>> BDC " + place + " EMC\n";
                     } else {
                         const bool dingbats = o->font == Overlay::Font::ZapfDingbats;
                         QPDFObjectHandle &font = fonts[dingbats ? 1 : 0];

@@ -62,6 +62,9 @@ private Q_SLOTS:
         QTest::newRow("Russian two lines") << 11.0 << u"Иван Петров\nул. Ленина, 5"_s << false;
         QTest::newRow("Greek 14pt") << 14.0 << u"Καλημέρα κόσμε"_s << false;
         QTest::newRow("Japanese") << 12.0 << u"日本語のテキスト"_s << false;
+        QTest::newRow("Hebrew") << 12.0 << u"שלום עולם"_s << false;
+        QTest::newRow("Arabic") << 12.0 << u"مرحبا بالعالم"_s << false;
+        QTest::newRow("Hindi") << 12.0 << u"नमस्ते दुनिया"_s << false;
         QTest::newRow("check mark") << 11.0 << u"✔"_s << true;
         QTest::newRow("X mark 16pt") << 16.0 << u"✘"_s << true;
     }

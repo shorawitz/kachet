@@ -8,6 +8,7 @@
 #include <QBuffer>
 #include <QFontDatabase>
 #include <QPainter>
+#include <QRegularExpression>
 #include <QPdfWriter>
 #include <QTest>
 
@@ -152,6 +153,10 @@ private Q_SLOTS:
         QTest::newRow("Greek") << u"Καλημέρα κόσμε"_s << false;
         QTest::newRow("Russian, two lines") << u"Иван Петров\nул. Ленина, 5"_s << false;
         QTest::newRow("Japanese") << u"日本語のテキスト"_s << true;
+        QTest::newRow("Hebrew, right to left") << u"שלום עולם"_s << false;
+        QTest::newRow("Arabic, right to left and joined") << u"مرحبا بالعالم"_s << false;
+        QTest::newRow("Hindi, combined letters") << u"नमस्ते दुनिया"_s << false;
+        QTest::newRow("Hebrew with Latin and digits") << u"שלום Alex 2026"_s << false;
     }
 
     void textBeyondLatin1StaysText()
@@ -171,12 +176,29 @@ private Q_SLOTS:
         QVERIFY(r.incremental);
 
         // Real text: a reader finds exactly what was typed (日, not the look-alike radical ⽇
-        // the font also has; spaces, not tabs).
+        // the font also has; م, not its joined form ﻣ; spaces, not tabs; Hindi's combined
+        // letters whole; right-to-left text in reading order).
         std::unique_ptr<Poppler::Document> doc = Poppler::Document::loadFromData(r.pdf);
-        const QString pageText = doc->page(0)->text(QRectF());
+        QString pageText = doc->page(0)->text(QRectF());
+        static const QRegularExpression directionMarks(u"[\u200E\u200F\u202A-\u202E]"_s); // Poppler marks right-to-left runs
+        pageText.remove(directionMarks);
         QVERIFY2(!pageText.contains(u'\t'), qPrintable(pageText));
-        for (const QString &line : text.split(u'\n'))
-            QVERIFY2(pageText.contains(line), qPrintable(pageText));
+        const bool rightToLeft = std::any_of(text.cbegin(), text.cend(), [](QChar c) {
+            return c.direction() == QChar::DirR || c.direction() == QChar::DirAL;
+        });
+        const bool leftToRight = std::any_of(text.cbegin(), text.cend(), [](QChar c) {
+            return c.direction() == QChar::DirL;
+        });
+        for (const QString &line : text.split(u'\n')) {
+            if (rightToLeft && leftToRight) {
+                // Readers order the words of a line that mixes directions differently:
+                // each word must come out whole.
+                for (const QString &word : line.split(u' '))
+                    QVERIFY2(pageText.contains(word), qPrintable(pageText));
+            } else {
+                QVERIFY2(pageText.contains(line), qPrintable(pageText));
+            }
+        }
         QCOMPARE(countImages(r.pdf), 0);
         QVERIFY(countEmbeddedFonts(r.pdf) >= 1); // just the characters used, embedded
         const qsizetype added = r.pdf.size() - form.size();

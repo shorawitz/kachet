@@ -21,8 +21,9 @@ roadmap for what's next. The screenshots are made from made-up documents with
 - **The page stays the page.** Kachet never turns a page into a picture. The text you
   type is saved as real text in Helvetica, one of the fonts built into every PDF reader,
   so no font goes into the file. It stays sharp, searchable and copyable. Other alphabets
-  (Polish, Greek, Cyrillic, Chinese and so on) are saved as real text too, with just the
-  characters used embedded: a few kilobytes for a name or an address.
+  (Polish, Greek, Cyrillic, Chinese, Hebrew, Arabic, Hindi and so on) are saved as real
+  text too, with just the characters used embedded: a few kilobytes for a name or an
+  address.
 - **A signature costs kilobytes, once.** A signature is cleaned up when you add it
   (transparent paper, trimmed, size capped) and stored in the PDF once, however many
   times you place it. A 2-page form with a signature placed three times and a typed name
